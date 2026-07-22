@@ -405,7 +405,7 @@ export default function OnboardingWizard({
       <button
         type="button"
         onClick={() => setCollapsed(false)}
-        className="fixed right-4 top-16 z-40 flex items-center gap-2 rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 shadow-lg transition-colors hover:bg-stone-50"
+        className="fixed right-4 top-16 z-[60] flex items-center gap-2 rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 shadow-lg transition-colors hover:bg-stone-50"
         style={{ fontFamily: 'var(--pg-font-sans)' }}
       >
         {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin text-stone-500" /> : <Sparkles className="h-3.5 w-3.5 text-emerald-500" />}
@@ -416,7 +416,7 @@ export default function OnboardingWizard({
 
   return (
     <div
-      className="fixed right-4 top-16 z-40 flex w-[400px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-2xl"
+      className="fixed right-4 top-16 z-[60] flex w-[400px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-2xl"
       style={{ fontFamily: 'var(--pg-font-sans)', maxHeight: 'calc(100vh - 6rem)' }}
     >
       {/* Header */}
