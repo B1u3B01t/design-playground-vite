@@ -144,6 +144,10 @@ function configDeclaresSeam(): boolean {
 /** Stored user decisions (done/skipped/failed) win; otherwise artifacts on disk count. */
 function effectiveStatus(id: StepId, stored: StepStatus, facts: DerivedFacts): StepStatus {
   if (stored === 'done' || stored === 'skipped' || stored === 'failed') return stored;
+  // A stored 'running' that no live agent backs (finished run, server restart)
+  // must not wedge the step — normalize it back to pending so the proposal
+  // review (or a retry) can render.
+  if (id === 'previewSeam' && stored === 'running' && !seamRunning) stored = 'pending';
   if (id === 'discovery' && facts.discoveryEntries > 0) return 'done';
   if (id === 'mockData' && facts.mockDataCount > 0) return 'done';
   if (id === 'previewSeam' && facts.seamDeclared) return 'done';

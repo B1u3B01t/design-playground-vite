@@ -628,7 +628,7 @@ export default function OnboardingWizard({
             )}
           </div>
 
-          {seamStatus === 'running' && ob.seam.logTail && (
+          {(busy === 'seam' || ob.seam.running) && ob.seam.logTail && (
             <pre className="ml-7 mt-1.5 max-h-24 overflow-y-auto rounded-md bg-stone-900 p-2 font-mono text-[9px] leading-relaxed text-stone-400">
               {ob.seam.logTail.slice(-1200)}
             </pre>
@@ -647,7 +647,7 @@ export default function OnboardingWizard({
             </div>
           )}
 
-          {seamProposal && seamStatus !== 'running' && seamStatus !== 'done' && (
+          {seamProposal && !ob.seam.running && seamStatus !== 'done' && (
             <div className="ml-7 mt-1.5 rounded-lg border border-stone-100 bg-stone-50 px-3 py-2">
               <div className="text-[11px] leading-relaxed text-stone-600">{seamProposal.summary}</div>
               {seamProposal.newFiles.length > 0 && (
