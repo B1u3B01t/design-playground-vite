@@ -13,14 +13,15 @@
  * The private `--color-pg-*` / `--font-pg-*` mappings back the playground
  * chrome's fixed, host-independent neutral theme.
  */
+/* Per-host token bridge (generated at install; safe to edit) — first so the
+   import is spec-legal. Maps the host's own token names onto the
+   shadcn-convention names consumed below, for hosts that don't already define
+   --background/--border/… on :root. Scoped to the playground document — host
+   pages render in iframes and never see it. */
+@import "./theme-map.css";
 @import "tailwindcss" source(none);
 @plugin "@tailwindcss/typography";
 @import "tw-animate-css";
-/* Per-host token bridge (generated at install; safe to edit). Maps the host's
-   own token names onto the shadcn-convention names consumed below, for hosts
-   that don't already define --background/--border/… on :root. Scoped to the
-   playground document — host pages render in iframes and never see it. */
-@import "./theme-map.css";
 
 @source "./**/*.tsx";
 @source "./**/*.ts";

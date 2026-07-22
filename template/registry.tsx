@@ -80,44 +80,30 @@ export function isLeaf(item: RegistryItem): item is RegistryLeafItem {
 // ---------------------------------------------------------------------------
 // Hand-maintained registry entries.
 //
-// Discovered components are NO LONGER hand-edited here — they are built at
-// runtime from discovery.json entries (status: 'added') using Vite's
-// import.meta.glob module maps (see registry-modules.ts; this replaces the
-// Next.js version's registry.generated.ts codegen). Any entries added here by
-// hand are preserved: the merge de-dupes by id, preferring the generated
-// version.
+// Discovered components are NOT hand-edited here — they are built at runtime
+// from discovery.json entries (status: 'added') using Vite's import.meta.glob
+// module maps (see registry-modules.ts). Any entries added here by hand are
+// preserved: the merge de-dupes by id, preferring the generated version.
 //
-// Composed playground/previews/* wrappers (non-invasive Brand Chat shell, etc.)
-// live here so we never refactor host containers just for the canvas.
+// Use this for composed playground/previews/* wrappers — compound/overlay
+// primitives that can't render standalone — so host containers never get
+// refactored just for the canvas. Ships empty; entries are host-specific.
+// Example shape:
+//   {
+//     id: 'my-dialog-preview',
+//     label: 'My Dialog',
+//     Component: createLazyComponent(
+//       () => loadHostComponent('playground/previews/MyDialogPreview.tsx', 'default'),
+//       'My Dialog',
+//     ),
+//     getProps: async () => (await loadMockData('MyDialogPreview')) ?? {},
+//     sourcePath: 'playground/previews/MyDialogPreview.tsx',
+//     propsInterface: 'type MyDialogPreviewProps = { open?: boolean }',
+//     size: 'default',
+//     entryType: 'component',
+//   },
 // ---------------------------------------------------------------------------
-const handMaintainedRegistry: RegistryItem[] = [
-  {
-    id: 'brand-chat-page',
-    label: 'Brand Chat Page',
-    Component: createLazyComponent(
-      () => loadHostComponent('playground/previews/BrandChatPage.tsx', 'default'),
-      'Brand Chat Page',
-    ),
-    getProps: async () => (await loadMockData('BrandChatPage')) ?? {},
-    sourcePath: 'playground/previews/BrandChatPage.tsx',
-    propsInterface: "type BrandChatPagePreviewProps = { mode?: 'landing' | 'active'; title?: string }",
-    size: 'laptop',
-    entryType: 'component',
-  },
-  {
-    id: 'nav-chats-preview',
-    label: 'Nav Chats Preview',
-    Component: createLazyComponent(
-      () => loadHostComponent('playground/previews/NavChatsPreview.tsx', 'default'),
-      'Nav Chats Preview',
-    ),
-    getProps: async () => (await loadMockData('NavChatsPreview')) ?? {},
-    sourcePath: 'playground/previews/NavChatsPreview.tsx',
-    propsInterface: 'type NavChatsPreviewProps = { activeChatId?: string }',
-    size: 'default',
-    entryType: 'component',
-  },
-];
+const handMaintainedRegistry: RegistryItem[] = [];
 
 // ---------------------------------------------------------------------------
 // Runtime-generated registry items (from discovery.json via the API).
@@ -252,28 +238,29 @@ export async function initRegistryFromDiscovery(): Promise<void> {
  * - De-dupe by leaf id across generated + hand-maintained, preferring generated.
  */
 function subgroupForSourcePath(sourcePath: string | undefined): string {
-  const p = (sourcePath || '').replace(/\\/g, '/').toLowerCase();
-  if (
-    p.includes('/previews/brandchat') ||
-    p.includes('brand-chat') ||
-    p.includes('brandchat') ||
-    p.includes('/routes/_auth/new')
-  ) {
-    return 'Brand chat';
+  const p = (sourcePath || '').replace(/\\/g, '/');
+  if (p.toLowerCase().includes('/previews/')) return 'Playground previews';
+
+  // Generic domain heuristic: the directory just inside a well-known container
+  // dir (components/, sections/, features/, …) names the feature area —
+  // e.g. src/components/design-system/Button/Button.tsx → "Design system".
+  const CONTAINER_DIRS = new Set([
+    'src', 'app', 'lib', 'components', 'sections', 'features', 'modules', 'views', 'pages', 'ui',
+  ]);
+  const segments = p.split('/').filter(Boolean);
+  segments.pop(); // the filename
+  let candidate: string | undefined;
+  for (let i = segments.length - 1; i >= 0; i -= 1) {
+    const segment = segments[i];
+    if (segment && CONTAINER_DIRS.has(segment.toLowerCase())) {
+      candidate = segments[i + 1] ?? segment;
+      break;
+    }
   }
-  if (p.includes('/credits') || p.includes('nav-credits')) return 'Credits';
-  if (p.includes('/campaigns')) return 'Campaigns';
-  if (p.includes('/brand-review') || p.includes('brand-profile')) return 'Brand profile';
-  if (p.includes('/sections/auth') || p.includes('/auth/')) return 'Auth';
-  if (p.includes('/onboarding')) return 'Onboarding';
-  if (p.includes('/conversation')) return 'Conversation';
-  if (p.includes('/discovery')) return 'Discovery';
-  if (p.includes('/layouts/') || p.includes('dashboard')) return 'Layout';
-  if (p.includes('/components/ui/') || p.includes('/components/logo') || p.includes('/components/loading')) {
-    return 'UI';
-  }
-  if (p.includes('/previews/')) return 'Playground previews';
-  return 'Other';
+  candidate ??= segments[segments.length - 1];
+  if (!candidate) return 'Other';
+  const label = candidate.replace(/[-_]+/g, ' ').trim();
+  return label ? label.charAt(0).toUpperCase() + label.slice(1) : 'Other';
 }
 
 function nestByDomain(leaves: RegistryLeafItem[]): RegistryItem[] {
@@ -284,24 +271,11 @@ function nestByDomain(leaves: RegistryLeafItem[]): RegistryItem[] {
     list.push(leaf);
     buckets.set(key, list);
   }
-  const order = [
-    'Brand chat',
-    'Conversation',
-    'Discovery',
-    'Campaigns',
-    'Credits',
-    'Brand profile',
-    'Auth',
-    'Onboarding',
-    'Layout',
-    'UI',
-    'Playground previews',
-    'Other',
-  ];
-  const keys = [
-    ...order.filter((k) => buckets.has(k)),
-    ...[...buckets.keys()].filter((k) => !order.includes(k)).sort(),
-  ];
+  // Alphabetical, with the catch-all groups last.
+  const tailRank = (key: string) => (key === 'Other' ? 2 : key === 'Playground previews' ? 1 : 0);
+  const keys = [...buckets.keys()].sort(
+    (a, b) => tailRank(a) - tailRank(b) || a.localeCompare(b),
+  );
   return keys.map((label) => ({
     id: `group-${label.toLowerCase().replace(/\s+/g, '-')}`,
     label,
