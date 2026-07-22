@@ -17,9 +17,11 @@
  * The design guide (DESIGN.md) generates in PARALLEL via PlaygroundClient's
  * existing autogen effect — the wizard only displays its status.
  *
- * Steps run "one after another": discovery flows into the mock-data
- * checklist, and finishing mock data auto-starts the seam agent. The genuine
- * decision points (component selection, diff review) pause for the user.
+ * Steps run "one after another": discovery starts automatically as soon as
+ * the wizard appears (picking a provider on the gate was the consent moment),
+ * flows into the mock-data checklist, and finishing mock data auto-starts the
+ * seam agent. The genuine decision points (component selection, diff review)
+ * pause for the user.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -181,6 +183,7 @@ export default function OnboardingWizard({
   const [error, setError] = useState<string | null>(null);
   const mountedRef = useRef(true);
   const providerReportedRef = useRef(false);
+  const discoveryAutoStartedRef = useRef(false);
   const seamAutoStartedRef = useRef(false);
 
   useEffect(() => {
@@ -257,6 +260,18 @@ export default function OnboardingWizard({
     if (mountedRef.current) setBusy(null);
     await refresh();
   }, [loadEntries, refresh]);
+
+  // Kick discovery off automatically once the wizard is up — picking a
+  // provider on the gate was the consent to run setup with the local agent.
+  // One attempt only; if it bails (e.g. Cursor installed but not signed in),
+  // the step's Start button remains as the manual path.
+  useEffect(() => {
+    if (!ob || ob.dismissed || ob.complete || busy) return;
+    if (discoveryAutoStartedRef.current) return;
+    if (ob.steps.discovery.effectiveStatus !== 'pending') return;
+    discoveryAutoStartedRef.current = true;
+    void runDiscovery();
+  }, [ob, busy, runDiscovery]);
 
   // ── Step: mock data (sequential analyzes over the selection) ──────────────
   const runSeam = useCallback(async () => {
