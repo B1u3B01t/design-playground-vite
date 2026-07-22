@@ -4,6 +4,7 @@ import path from 'path';
 
 import { guardMutatingRoute, guardDevOnlyRoute } from '../lib/api-guard';
 import { resolvePlaygroundDir } from '../lib/resolve-playground-dir';
+import { primaryComponentRoot } from '../lib/host-paths';
 import { spawnAgent, getProviderNotFoundMessage, resolveAgentModel, type ProviderId } from '../lib/providers';
 import { stripProvenanceHeader } from '../lib/variant-provenance';
 import { diffStrings } from './diff';
@@ -32,7 +33,7 @@ import { ensureTypecheckWarm, validateVirtualFile } from './variant-validate';
  */
 
 const HOST_ROOT = process.cwd();
-const SRC_DIR = path.join(HOST_ROOT, 'src');
+const SRC_DIR = path.join(HOST_ROOT, primaryComponentRoot());
 const TEMP_DIR = path.join(HOST_ROOT, '.playground-temp');
 const TRASH_DIR = path.join(TEMP_DIR, 'trash');
 const VARIANTS_DIR = path.join(resolvePlaygroundDir(), 'variants');

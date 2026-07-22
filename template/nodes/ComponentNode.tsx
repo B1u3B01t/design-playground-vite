@@ -23,6 +23,9 @@ import { playgroundFetch } from '../lib/playground-fetch';
 import { pgUrl } from '../lib/pg-url';
 import {
   withPreviewMarker,
+  DEFAULT_PREVIEW_SCENARIO,
+  DEFAULT_PREVIEW_STATE,
+  DEFAULT_PREVIEW_USER,
   type PagePreviewScenario,
   type PagePreviewState,
   type PagePreviewUser,
@@ -109,7 +112,7 @@ function ComponentNode({ data, selected = false }: ComponentNodeProps) {
   const isFramedRoute = isPage || isEmbed;
   const [frameStatus, setFrameStatus] = useState<'loading' | 'loaded' | 'timeout'>('loading');
   const frameIdentity = isPage
-    ? `${data.pageUrl ?? ''}|${data.previewUser ?? 'brand'}|${data.previewState ?? 'completed'}|${data.previewForce ? 1 : 0}|${data.previewScenario ?? 'typical'}|${JSON.stringify(data.previewVariants ?? {})}|${iframeKey}`
+    ? `${data.pageUrl ?? ''}|${data.previewUser ?? DEFAULT_PREVIEW_USER ?? ''}|${data.previewState ?? DEFAULT_PREVIEW_STATE ?? ''}|${data.previewForce ? 1 : 0}|${data.previewScenario ?? DEFAULT_PREVIEW_SCENARIO ?? ''}|${JSON.stringify(data.previewVariants ?? {})}|${iframeKey}`
     : isEmbed
       ? (data.embedUrl ?? '')
       : '';
@@ -706,8 +709,8 @@ function ComponentNode({ data, selected = false }: ComponentNodeProps) {
                     ? {
                         src: pgUrl(
                           withPreviewMarker(data.pageUrl || '/', {
-                            previewUser: data.previewUser ?? 'brand',
-                            previewState: data.previewState ?? 'completed',
+                            previewUser: data.previewUser ?? DEFAULT_PREVIEW_USER,
+                            previewState: data.previewState ?? DEFAULT_PREVIEW_STATE,
                             previewForce: data.previewForce,
                             previewScenario: data.previewScenario,
                             previewVariants: data.previewVariants,

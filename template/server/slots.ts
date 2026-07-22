@@ -3,6 +3,7 @@ import path from 'path';
 
 import { guardMutatingRoute, guardDevOnlyRoute } from '../lib/api-guard';
 import { resolvePlaygroundDir } from '../lib/resolve-playground-dir';
+import { primaryComponentRoot } from '../lib/host-paths';
 import { spawnAgent, resolveAgentModel, type ProviderId } from '../lib/providers';
 import { rewriteVariantImports } from '../plugin/variants';
 import { getViteServer } from './router';
@@ -47,7 +48,7 @@ export interface SlotRecord {
 }
 
 const HOST_ROOT = process.cwd();
-const SRC_DIR = path.join(HOST_ROOT, 'src');
+const SRC_DIR = path.join(HOST_ROOT, primaryComponentRoot());
 const PG_DIR = resolvePlaygroundDir();
 const SLOTS_FILE = path.join(PG_DIR, 'variants', 'slots.json');
 const DISCOVERY_FILE = path.join(PG_DIR, 'discovery.json');

@@ -6,15 +6,18 @@
  * maintained by Vite itself: creating or deleting a file invalidates this
  * module via HMR, so new iterations/mock data appear without any codegen step.
  *
+ * The HOST glob lives in `registry-modules.gen.ts` (glob patterns must be
+ * literals, so the plugin regenerates that file from `componentRoots` in
+ * playground.config.json at dev-server start — see plugin/gen-modules.ts).
+ *
  * Keys are the literal glob-matched paths:
  *   hostModules:    '/src/components/patterns/StatCard.tsx' (root-relative)
  *   mockDataModules:'./data/Home.mockData.ts'               (playground-relative)
  */
 
-export const hostModules = import.meta.glob('/src/**/*.{tsx,jsx}') as Record<
-  string,
-  () => Promise<Record<string, unknown>>
->;
+import { hostModules, hostModuleRoots } from './registry-modules.gen';
+
+export { hostModules };
 
 export const mockDataModules = import.meta.glob('./data/*.mockData.ts') as Record<
   string,
@@ -42,7 +45,8 @@ export async function loadHostComponent(
     : hostModules[key];
   if (!loader) {
     throw new Error(
-      `[playground] "${importPath}" is not part of the host source glob (/src/**/*.{tsx,jsx}).`,
+      `[playground] "${importPath}" is not part of the host source glob ` +
+        `(componentRoots: ${hostModuleRoots.join(', ')} — see playground.config.json).`,
     );
   }
   const mod = await loader();

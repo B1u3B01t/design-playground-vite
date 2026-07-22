@@ -35,6 +35,8 @@ import {
   tsrWrapSource,
 } from './shim';
 import { resolveWithExtensions, salvageHostImport } from './salvage';
+import { ensureRegistryModulesGen } from './gen-modules';
+import { componentRootPrefixes, getRouterKind } from '../lib/host-paths';
 import {
   VARIANTS_VIRTUAL_ID,
   readVariantSlots,
@@ -122,7 +124,12 @@ export function playground(): Plugin[] {
           // Setting `entries` replaces Vite's default index.html scan — list it
           // explicitly alongside the playground entry so the scanner pre-bundles
           // BOTH the host's deps and the playground's nested deps at startup.
-          entries: ['index.html', `${pgRelPath}/ui/main.tsx`],
+          // Hosts without a root index.html (custom entry setups) still get the
+          // playground entry; their own deps optimize on first request.
+          entries: [
+            ...(fs.existsSync(path.join(root, 'index.html')) ? ['index.html'] : []),
+            `${pgRelPath}/ui/main.tsx`,
+          ],
         },
         resolve: {
           // Belt-and-braces against a duplicate React sneaking into the nested
@@ -172,7 +179,7 @@ export function playground(): Plugin[] {
     load(id) {
       if (id === TSR_VIRTUAL_ID) return tsrWrapSource();
       if (id === HOST_SHIM_VIRTUAL_ID) return hostShimSource();
-      if (id === VARIANTS_VIRTUAL_ID) return variantsVirtualSource();
+      if (id === VARIANTS_VIRTUAL_ID) return variantsVirtualSource(pgRelPath);
     },
 
     // Rewrite host-src imports of a configured swappable component so they bind
@@ -181,8 +188,9 @@ export function playground(): Plugin[] {
     transform(code, id) {
       const slots = getSlots();
       if (slots.length === 0) return;
-      const srcPrefix = toPosix(path.join(rootDir, 'src')) + '/';
-      if (!toPosix(id).startsWith(srcPrefix) || id.includes('node_modules')) return;
+      const idPosix = toPosix(id);
+      const rootPrefixes = componentRootPrefixes(rootDir, PG_DIR);
+      if (!rootPrefixes.some((p) => idPosix.startsWith(p)) || id.includes('node_modules')) return;
       const rewritten = rewriteVariantImports(code, slots);
       return rewritten ? { code: rewritten, map: null } : undefined;
     },
@@ -210,6 +218,10 @@ export function playground(): Plugin[] {
     configureServer(server) {
       const root = server.config.root;
       const projectId = computeProjectId(root);
+
+      // Keep the host-component glob file in sync with componentRoots. Writes
+      // only on content change; a componentRoots edit needs a server restart.
+      ensureRegistryModulesGen(PG_DIR);
 
       // ── /__playground — the UI entry ────────────────────────────────────
       server.middlewares.use(async (req, res, next) => {
@@ -267,8 +279,13 @@ export function playground(): Plugin[] {
     apply: 'serve',
     enforce: 'post',
     transform(code, id) {
-      const srcPrefix = toPosix(path.join(rootDir, 'src')) + '/';
-      if (!toPosix(id).startsWith(srcPrefix)) return;
+      // Only meaningful on TanStack Router hosts; `auto` keeps the rewrite
+      // armed and relies on the '@tanstack/react-router' predicate below.
+      const routerKind = getRouterKind(PG_DIR);
+      if (routerKind !== 'tanstack' && routerKind !== 'auto') return;
+      const idPosix = toPosix(id);
+      const rootPrefixes = componentRootPrefixes(rootDir, PG_DIR);
+      if (!rootPrefixes.some((p) => idPosix.startsWith(p))) return;
       if (!code.includes('createRouter') || !code.includes('@tanstack/react-router')) return;
       if (id.includes('node_modules')) return;
       return {

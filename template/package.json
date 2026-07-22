@@ -1,6 +1,6 @@
 {
-  "name": "design-playground",
-  "version": "0.0.0",
+  "name": "vite-playground",
+  "version": "0.1.0",
   "private": true,
   "description": "Local-dev design playground (Vite edition). Its dependencies install NESTED under playground/node_modules (via setup.mjs) so the host project's package.json and lockfile are never touched. Local-dev only — never built in CI/prod. react/react-dom/vite/tailwindcss are provided by the host (peerDependencies).",
   "dependencies": {
@@ -26,8 +26,8 @@
     "zustand": "^5.0.14"
   },
   "peerDependencies": {
-    "react": "^19",
-    "react-dom": "^19",
+    "react": "^18 || ^19",
+    "react-dom": "^18 || ^19",
     "tailwindcss": "^4",
     "vite": ">=6"
   }

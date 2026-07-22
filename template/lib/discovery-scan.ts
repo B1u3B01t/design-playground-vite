@@ -9,7 +9,7 @@
  *       routeTree.gen.ts / file conventions). Authoritative for route→file.
  *     - runtime: routes reported by the dev-only shim running inside the host
  *       app (works for ANY router, incl. code-defined routes). Paths only.
- *     - config:  manual `routes` from playground.config.tsx.
+ *     - config:  manual `routes` from playground.config.json.
  *
  *   COMPONENTS: a generic walk of the host's source roots (default `src/`),
  *   excluding the routes dir, generated files, tests, and the playground.
@@ -27,6 +27,7 @@
 import fs from 'fs';
 import path from 'path';
 import { resolveHostRoot, resolvePlaygroundDirRelative } from './resolve-playground-dir';
+import { readHostPathsConfig } from './host-paths';
 import { pickRouterAdapter, type RouteInfo } from '../discovery/router-adapter';
 import { getRuntimeRoutes } from '../discovery/runtime-routes';
 
@@ -36,9 +37,6 @@ import { getRuntimeRoutes } from '../discovery/runtime-routes';
 
 /** Files under this many lines are skipped (matches the prompt's rule). */
 export const MIN_LINES = 10;
-
-/** Source roots scanned for components when playground.config has none. */
-const DEFAULT_COMPONENT_ROOTS = ['src'];
 
 /** Built-in component-scan exclusions (path-fragment regexes, POSIX paths). */
 const DEFAULT_EXCLUDES: RegExp[] = [
@@ -94,7 +92,7 @@ function safeReaddir(dir: string): fs.Dirent[] {
 }
 
 // ---------------------------------------------------------------------------
-// Host config (playground.config.tsx) — loaded lazily, defaults on failure
+// Host config (playground.config.json) — plain data, defaults on failure
 // ---------------------------------------------------------------------------
 
 interface HostScanConfig {
@@ -103,24 +101,13 @@ interface HostScanConfig {
   routes: Array<{ routePath: string; filePath?: string }>;
 }
 
-async function loadHostScanConfig(): Promise<HostScanConfig> {
-  try {
-    const mod = (await import('../playground.config')) as {
-      playgroundConfig?: {
-        componentRoots?: string[];
-        exclude?: string[];
-        routes?: Array<{ routePath: string; filePath?: string }>;
-      };
-    };
-    const config = mod.playgroundConfig ?? {};
-    return {
-      componentRoots: config.componentRoots?.length ? config.componentRoots : DEFAULT_COMPONENT_ROOTS,
-      exclude: config.exclude ?? [],
-      routes: config.routes ?? [],
-    };
-  } catch {
-    return { componentRoots: DEFAULT_COMPONENT_ROOTS, exclude: [], routes: [] };
-  }
+function loadHostScanConfig(): HostScanConfig {
+  const config = readHostPathsConfig();
+  return {
+    componentRoots: config.componentRoots,
+    exclude: config.exclude,
+    routes: config.routes,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -200,7 +187,7 @@ function walkComponents(
  */
 export async function walkSourceFiles(cwd: string, playgroundRel: string): Promise<WalkRecord[]> {
   const out: WalkRecord[] = [];
-  const config = await loadHostScanConfig();
+  const config = loadHostScanConfig();
 
   // Pages — from the tiered route pipeline.
   for (const route of collectPageRoutes(cwd, config.routes)) {

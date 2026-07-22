@@ -1,0 +1,7 @@
+{
+  "$comment": "Plain-data host config, read from Node (Vite plugin, discovery, setup). Generated per host by the installer; safe to edit. router: tanstack | react-router | none | auto. componentRoots: host-root-relative dirs scanned for components. exclude: path fragments skipped by discovery. routes: manual page routes [{ routePath, filePath?, sampleParams? }].",
+  "router": "auto",
+  "componentRoots": ["src"],
+  "exclude": [],
+  "routes": []
+}

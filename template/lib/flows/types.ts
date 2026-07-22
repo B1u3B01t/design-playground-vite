@@ -31,6 +31,9 @@ export interface FlowDescriptor {
   /** Stable id of the flow, e.g. 'signup' */
   id: string;
   label: string;
+  /** Registry component ids that offer this flow's Decompose chip. Optional:
+   *  defaults to every stage's componentId. */
+  anchorComponentIds?: string[];
   /** Route this flow corresponds to, e.g. '/signup' */
   sourceRoute: string;
   /** Files Adopt should target with the generated diff */

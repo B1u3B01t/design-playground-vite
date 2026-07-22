@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { primaryComponentRoot } from './host-paths';
 
 /**
  * Candidate playground locations, in preference order, relative to the host
@@ -152,9 +153,10 @@ export function resolveHostRoot(): string {
   return process.cwd();
 }
 
-/** The host source directory (`<hostRoot>/src`, or the root itself without one). */
+/** The host's main source directory (the first configured component root,
+ * default `src`), or the host root itself when it doesn't exist on disk. */
 export function resolveHostAppDir(): string {
-  const srcDir = path.join(resolveHostRoot(), 'src');
+  const srcDir = path.join(resolveHostRoot(), primaryComponentRoot());
   return fs.existsSync(srcDir) ? srcDir : resolveHostRoot();
 }
 

@@ -8,13 +8,15 @@
  * relative imports, so copied specifiers break.)
  *
  * When an import from a generated file fails naive resolution, we try to find
- * the intended host module: first `<src>/<tail>` (the specifier minus its
- * `../` prefix), then a unique file under src/ whose path ends with the tail.
- * Dev-only, logged, and only consulted for imports that would otherwise error.
+ * the intended host module: first `<root>/<tail>` (the specifier minus its
+ * `../` prefix) for each configured component root, then a unique file under
+ * the roots whose path ends with the tail. Dev-only, logged, and only
+ * consulted for imports that would otherwise error.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { resolveComponentRootDirs } from '../lib/host-paths';
 
 const EXTENSIONS = ['.tsx', '.ts', '.jsx', '.js', '.mjs', '.css', '.svg', '.png', '.json'];
 
@@ -59,15 +61,17 @@ export function salvageHostImport(specifier: string, rootDir: string): string | 
   const tail = specifier.replace(/^(\.\.\/)+/, '').replace(/^(\.\/)+/, '');
   if (!tail || tail.includes('..')) return null;
 
-  const srcDir = path.join(rootDir, 'src');
+  const rootDirs = resolveComponentRootDirs(rootDir);
 
   // 1. The common case: the specifier was root-ish (../../design-system).
-  const direct = resolveWithExtensions(path.join(srcDir, tail));
-  if (direct) return direct;
+  for (const srcDir of rootDirs) {
+    const direct = resolveWithExtensions(path.join(srcDir, tail));
+    if (direct) return direct;
+  }
 
-  // 2. Tail search: a unique file under src/ whose path ends with the tail.
+  // 2. Tail search: a unique file under the source roots ending with the tail.
   const files: string[] = [];
-  walkFiles(srcDir, files);
+  for (const srcDir of rootDirs) walkFiles(srcDir, files);
   const tailPosix = `/${tail}`;
   const matches = files.filter((file) => {
     const posix = file.split(path.sep).join('/');

@@ -16,27 +16,24 @@ node playground/setup.mjs
 npm run dev
 
 # 4. Open the playground
-# Visit http://localhost:8080/__playground
+# Visit http://localhost:5173/__playground (your dev server's port)
 ```
 
-> **Wavelink note:** this host app’s Vite port is **8080**, not the README default 5173.
-> See [docs/app-walkthrough.md](docs/app-walkthrough.md) for iframe seeding (`__pg`),
-> state presets, and non-invasive Brand Chat previews.
 ## Requirements
 
 - **Vite 6+** (tested on Vite 8) with `@vitejs/plugin-react`
-- **React 19** (and `react-dom` 19)
-- **Tailwind CSS v4** (via `@tailwindcss/vite`)
+- **React 18+** (and matching `react-dom`)
+- **Tailwind CSS v4** (for the playground's own UI; your app's styling loads separately via `hostCss`)
 - **Node.js 20+** (whatever your Vite requires)
 - At least one AI provider CLI installed (see [Providers](#providers) below)
 
-`setup.mjs` enforces these floors by reading the *installed* versions from your host `node_modules` — React 18 or Tailwind v3 are hard-incompatible and setup will refuse to continue.
+`setup.mjs` enforces these floors by reading the *installed* versions from your host `node_modules` — React 17 or Tailwind v3 are hard-incompatible and setup will refuse to continue.
 
 ### Compatibility notes
 
 - **Dev-only by construction** — the plugin is `apply: 'serve'`: the playground, its endpoints, and its code are completely absent from `vite build` output. Nothing ships to production.
 - **Vite `base`** — supported. All same-origin requests (fetch, `EventSource`, iframe/anchor URLs, public assets) route through `pgUrl()`, which reads `import.meta.env.BASE_URL`.
-- **Routers** — pages render as live iframes at their real URL, so ANY router works for viewing. Route *discovery* is tiered: a TanStack Router adapter (file conventions + `routeTree.gen.ts`) ships today; a dev-only shim reports routes from the live router instance for other setups; `playground.config.tsx` accepts manual routes as the universal fallback.
+- **Routers** — pages render as live iframes at their real URL, so ANY router works for viewing. Route *discovery* is tiered: a TanStack Router adapter (file conventions + `routeTree.gen.ts`) ships today; a dev-only shim reports routes from the live router instance for other setups; `playground.config.json` accepts manual routes as the universal fallback.
 - **Layout** — the playground folder lives at the project root (`playground/`) or under `src/playground/`; generated file paths resolve to the actual location.
 - **Windows** — supported. CLI providers are spawned through a Windows-safe wrapper.
 
@@ -182,7 +179,8 @@ playground/
 ├── nodes/             # Canvas node components (cards, groups)
 ├── skills/            # Built-in prompt templates
 ├── docs/              # Technical documentation
-├── playground.config.tsx  # Host-specific config (decorators, roots, routes)
+├── playground.config.tsx   # Host config, browser side (hostCss, decorators, previewSeam)
+├── playground.config.json  # Host config, plain data (router, componentRoots, exclude, routes)
 └── setup.mjs          # Setup script
 ```
 

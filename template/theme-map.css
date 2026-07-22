@@ -1,0 +1,17 @@
+/*
+ * Host-token bridge — generated per host at install time; safe to edit.
+ *
+ * The playground's preview utilities resolve shadcn-convention custom
+ * properties (--background, --foreground, --border, --muted, --primary, …).
+ * If the host's design tokens use different names, alias them here so
+ * in-canvas component previews pick up the host theme. Example:
+ *
+ *   :root {
+ *     --background: var(--color-background-primary);
+ *     --foreground: var(--color-text-primary);
+ *     --border: var(--color-border-primary);
+ *   }
+ *
+ * This file is imported only by the playground UI document; host pages render
+ * in iframes with their own stylesheets and are never affected.
+ */

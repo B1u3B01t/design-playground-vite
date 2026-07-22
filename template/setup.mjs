@@ -45,6 +45,16 @@ function findProjectRoot(startDir) {
   return null;
 }
 
+// ── Walk up from startDir looking for a file; returns its dir or null ──────
+function findUp(startDir, fileName) {
+  let dir = startDir;
+  while (dir !== dirname(dir)) {
+    if (existsSync(join(dir, fileName))) return dir;
+    dir = dirname(dir);
+  }
+  return null;
+}
+
 // ── Detect package manager ─────────────────────────────────────────────────
 function detectPackageManager(root) {
   if (existsSync(join(root, 'bun.lockb')) || existsSync(join(root, 'bun.lock'))) return 'bun';
@@ -138,14 +148,15 @@ function majorOf(version) {
   return m ? parseInt(m[1], 10) : null;
 }
 
-// Minimum supported major versions. The playground uses React-19 APIs,
-// Vite dev-server plugin APIs (configureServer middleware, import.meta.glob),
-// and Tailwind v4 (`@import "tailwindcss"` + CSS-first config). Below these
-// floors the playground will not work correctly.
+// Minimum supported major versions. The playground uses modern React APIs
+// (18-compatible: createRoot, forwardRef, Suspense), Vite dev-server plugin
+// APIs (configureServer middleware, import.meta.glob), and Tailwind v4
+// (`@import "tailwindcss"` + CSS-first config). Below these floors the
+// playground will not work correctly.
 const VERSION_FLOORS = {
   vite: { min: 6, label: 'Vite', hard: true },
-  react: { min: 19, label: 'React', hard: true },
-  'react-dom': { min: 19, label: 'React DOM', hard: true },
+  react: { min: 18, label: 'React', hard: true },
+  'react-dom': { min: 18, label: 'React DOM', hard: true },
   tailwindcss: { min: 4, label: 'Tailwind CSS', hard: true },
 };
 
@@ -539,10 +550,10 @@ async function main() {
   if (versionFailures.length > 0) {
     console.log('');
     console.log(red('  Incompatible dependency versions detected.'));
-    console.log(red(`    The playground needs Vite 6+, React 19+, and Tailwind CSS 4+.`));
-    console.log(dim('    It uses React-19 APIs, Vite dev-server plugin APIs, and Tailwind v4'));
-    console.log(dim('    CSS-first config — earlier majors (notably Tailwind v3 and React 18)'));
-    console.log(dim('    will not work.'));
+    console.log(red(`    The playground needs Vite 6+, React 18+, and Tailwind CSS 4+.`));
+    console.log(dim('    It uses concurrent-React APIs, Vite dev-server plugin APIs, and'));
+    console.log(dim('    Tailwind v4 CSS-first config — earlier majors (notably Tailwind v3'));
+    console.log(dim('    and React 17) will not work.'));
     if (versionFailures.includes('tailwindcss')) {
       console.log('');
       console.log(dim('    Tailwind fix: the official codemod migrates v3 → v4 automatically —'));
@@ -623,7 +634,15 @@ async function main() {
     yarn: '',
     bun: '',
   }[pm] || '';
-  const installCmd = [pm === 'yarn' ? 'yarn install' : `${pm} install`, peerFlag]
+  // A pnpm-workspace.yaml anywhere above the playground (even a settings-only
+  // one) makes pnpm treat that directory as the install root, so the nested
+  // install would land in the wrong place. --ignore-workspace scopes it here.
+  const inPnpmWorkspace = pm === 'pnpm' && findUp(installDir, 'pnpm-workspace.yaml') !== null;
+  const installCmd = [
+    pm === 'yarn' ? 'yarn install' : `${pm} install`,
+    peerFlag,
+    inPnpmWorkspace ? '--ignore-workspace' : '',
+  ]
     .filter(Boolean)
     .join(' ');
   const relInstall = relative(hostRoot, installDir).split('\\').join('/');

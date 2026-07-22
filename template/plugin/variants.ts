@@ -61,20 +61,28 @@ export function readVariantSlots(pgDir: string): VariantSlot[] {
  * The virtual module source. Backed by a glob over the variants folder; the
  * eager map is what lets `resolvePreviewVariant` return a component
  * synchronously (needed since the injected `const` runs at module eval).
+ *
+ * `pgRelPath` is the playground dir relative to the Vite root (usually
+ * `playground`, but `src/playground` is supported too) — the glob pattern must
+ * be a root-anchored literal, so the source is built per install.
  */
-export function variantsVirtualSource(): string {
+export function variantsVirtualSource(pgRelPath = 'playground'): string {
+  const base = `/${pgRelPath.replace(/^\/+|\/+$/g, '')}/variants/`;
+  const baseRegex = base.replace(/[.*+?^${}()|[\]\\]/g, '\\\\$&');
   return `
-const modules = import.meta.glob('/playground/variants/**/*.tsx', { eager: true });
+const VARIANTS_BASE = ${JSON.stringify(base)};
+const modules = import.meta.glob(${JSON.stringify(`${base}**/*.tsx`)}, { eager: true });
 
 function keyFor(slot, id) {
-  return '/playground/variants/' + slot + '/' + id + '.tsx';
+  return VARIANTS_BASE + slot + '/' + id + '.tsx';
 }
 
 /** { slot: [id, ...] } derived from the variant files — used by the page-node control. */
 export function listVariantSlots() {
   const out = {};
+  const pattern = new RegExp('^${baseRegex}([^/]+)/([^/]+)\\\\.tsx$');
   for (const key of Object.keys(modules)) {
-    const m = /^\\/playground\\/variants\\/([^/]+)\\/([^/]+)\\.tsx$/.exec(key);
+    const m = pattern.exec(key);
     if (!m) continue;
     (out[m[1]] = out[m[1]] || []).push(m[2]);
   }

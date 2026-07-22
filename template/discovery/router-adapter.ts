@@ -36,11 +36,24 @@ export interface RouterAdapter {
 }
 
 import { tanstackRouterAdapter } from './adapters/tanstack';
+import { reactRouterAdapter } from './adapters/react-router';
+import { getRouterKind } from '../lib/host-paths';
 
-const adapters: RouterAdapter[] = [tanstackRouterAdapter];
+const adapters: RouterAdapter[] = [tanstackRouterAdapter, reactRouterAdapter];
 
-/** The first adapter whose detection matches the host, or null. */
+/**
+ * The adapter for the host's router. `playground.config.json.router` pins the
+ * choice ('none' disables static page discovery entirely); the default
+ * ('auto') falls back to per-adapter dependency detection.
+ */
 export function pickRouterAdapter(hostRoot: string): RouterAdapter | null {
+  const kind = getRouterKind();
+  if (kind === 'none') return null;
+  if (kind !== 'auto') {
+    const pinned = adapters.find((adapter) => adapter.id === kind) ?? null;
+    if (pinned) return pinned;
+    // Unknown pinned id — fall through to detection rather than break discovery.
+  }
   for (const adapter of adapters) {
     try {
       if (adapter.detect(hostRoot)) return adapter;
