@@ -10,13 +10,9 @@
     "bin",
     "installer",
     "template",
-    "templates",
     "docs",
     "README.md"
   ],
-  "scripts": {
-    "build-manifest": "node scripts/build-manifest.mjs"
-  },
   "engines": {
     "node": ">=20"
   },

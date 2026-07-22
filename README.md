@@ -77,11 +77,9 @@ vite-playground update --dry-run
 | Path | Purpose |
 |------|---------|
 | `bin/vite-playground.mjs` | Zero-dependency installer CLI (`init`, `update`) |
-| `installer/` | Detection, copy, generation, and vite-config patch logic |
+| `installer/` | Detection, copy/manifest, per-host generation, vite-config patch |
 | `template/` | The playground itself — copied verbatim into hosts |
-| `templates/` | Per-host generated file templates (config, tsconfig, …) |
 | `docs/` | INSTALL, PREVIEW-SEAM, ROUTER-ADAPTERS, UPDATING |
-| `scripts/build-manifest.mjs` | Rebuilds `installer/manifest.json` (file hashes for `update`) |
 
 ## Router support
 
