@@ -1,0 +1,46 @@
+---
+globs: ["src/app/playground/iterations/index.ts", "src/app/playground/iterations/tree.json"]
+description: "Rules for iterations/index.ts (auto-discovery framework module — do NOT edit) and iterations/tree.json (parent-child tree)"
+---
+
+# iterations/index.ts and tree.json
+
+## index.ts — Auto-Discovery (DO NOT EDIT)
+
+`iterations/index.ts` is a **static framework module**. It uses Vite's `import.meta.glob` to discover every `*.iteration-N.tsx` file in `iterations/` automatically — a new iteration renders on the canvas as soon as its `.tsx` file is written to disk. There is **no registration step**.
+
+### Rules
+
+- **NEVER edit `iterations/index.ts`.** It contains no per-iteration entries; adding imports or map entries to it breaks the framework module.
+- To make an iteration appear on the canvas, just save the file as `iterations/{PascalCaseName}.iteration-{n}.tsx` and update `tree.json` (below).
+- The same applies to `canvas-components/index.ts` — it is also glob-driven and must not be edited.
+
+## tree.json — Parent-Child Relationships
+
+Tracks which component or iteration each iteration was derived from.
+
+```json
+{
+  "version": 1,
+  "entries": {
+    "PricingCard.iteration-1.tsx": { "parent": "pricing-card" },
+    "PricingCard.iteration-2.tsx": { "parent": "pricing-card" },
+    "PricingCard.iteration-3.tsx": { "parent": "PricingCard.iteration-1.tsx" }
+  }
+}
+```
+
+### Parent Values
+
+- **Registry ID** (e.g. `"pricing-card"`) — when derived from the original component
+- **Iteration filename** (e.g. `"PricingCard.iteration-1.tsx"`) — when derived from another iteration
+
+### Rules
+
+- If the file doesn't exist, create it with `{ "version": 1, "entries": {} }`
+- Always **merge** new entries — never overwrite existing ones
+- Update **immediately** after creating each iteration (not all at once)
+
+## Related Docs
+
+- Core iteration rules: @iterations/guide.mdc

@@ -1,0 +1,330 @@
+/**
+ * Design Playground — Vite plugin.
+ *
+ * The Node-side half of the playground. Everything the Next.js version did
+ * with API route handlers happens here instead, as dev-server middleware:
+ *
+ *   - Serves the playground UI as its own HTML entry at /__playground
+ *     (the UI is a separate React app on the SAME dev server + module graph,
+ *     so it can import host components directly — never a host route).
+ *   - Mounts every /playground/api/* endpoint (discovery, generation, files).
+ *     Handlers are TS modules under playground/server/, loaded through
+ *     `server.ssrLoadModule` so they go through Vite's transform pipeline and
+ *     resolve the playground's NESTED node_modules — nothing is bundled into
+ *     the host's vite.config load.
+ *   - Bridges Vite's chokidar watcher + HMR websocket to the generation loop.
+ *
+ * `apply: 'serve'` — the plugin (and every endpoint) vanishes from builds.
+ *
+ * IMPORTANT: this module (and its relative imports) is bundled into the host's
+ * vite.config by esbuild at config-load time. Keep top-level imports limited to
+ * Node builtins and `vite` types so config load never depends on the nested
+ * install having been run.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { createHash, randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import type { Connect, Plugin, ViteDevServer } from 'vite';
+import { buildEntryHtml, buildSetupRequiredHtml } from './html';
+import {
+  HOST_SHIM_VIRTUAL_ID,
+  TSR_VIRTUAL_ID,
+  hostShimSource,
+  tsrWrapSource,
+} from './shim';
+import { resolveWithExtensions, salvageHostImport } from './salvage';
+import {
+  VARIANTS_VIRTUAL_ID,
+  readVariantSlots,
+  rewriteVariantImports,
+  variantsVirtualSource,
+  type VariantSlot,
+} from './variants';
+
+const PG_DIR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+
+/** UI entry base path: `/__playground` (+ `/iterations/:slug`, `/pdf`). */
+const UI_BASE = '/__playground';
+/** API prefix — kept identical to the Next version so client code is unchanged. */
+const API_BASE = '/playground/api';
+
+function toPosix(p: string): string {
+  return p.split(path.sep).join('/');
+}
+
+/** True once `node playground/setup.mjs` has installed the nested deps. */
+function nestedDepsInstalled(): boolean {
+  return fs.existsSync(path.join(PG_DIR, 'node_modules', '@xyflow', 'react', 'package.json'));
+}
+
+/** Stable per-project id — port of the Next page.tsx logic (basename + sha1(cwd)). */
+function computeProjectId(root: string): string {
+  return `${path.basename(root)}-${createHash('sha1').update(root).digest('hex').slice(0, 8)}`;
+}
+
+export function playground(): Plugin[] {
+  let pgRelPath = 'playground';
+  let rootDir = process.cwd();
+  // Swappable-component slots (playground/variants/slots.json), read through an
+  // mtime cache so a slot created AT RUNTIME (point-and-pick) takes effect
+  // without a dev-server restart. One statSync per transformed src module is
+  // noise next to the transform itself. Empty ⇒ the variant transform is a
+  // no-op. (The slots route additionally invalidates the module graph on slot
+  // creation so already-transformed importers re-run through this.)
+  const slotsFile = path.join(PG_DIR, 'variants', 'slots.json');
+  let slotsCache: { mtimeMs: number; slots: VariantSlot[] } = { mtimeMs: -2, slots: [] };
+  const getSlots = (): VariantSlot[] => {
+    let mtimeMs = -1;
+    try {
+      mtimeMs = fs.statSync(slotsFile).mtimeMs;
+    } catch {
+      mtimeMs = -1; // missing file — still cache the empty read
+    }
+    if (mtimeMs !== slotsCache.mtimeMs) {
+      slotsCache = { mtimeMs, slots: readVariantSlots(PG_DIR) };
+    }
+    return slotsCache.slots;
+  };
+
+  // Per-session CSRF token: minted once per dev-server process, injected into
+  // the /__playground bootstrap, and required on every mutating API request
+  // (see lib/api-guard.ts). A cross-origin page cannot read the bootstrap, so
+  // it cannot forge the header. `process.env` is the cross-module channel to
+  // the ssr-loaded handler modules (same process).
+  const sessionToken = randomBytes(24).toString('hex');
+  process.env.PLAYGROUND_SESSION_TOKEN = sessionToken;
+
+  const main: Plugin = {
+    name: 'design-playground',
+    apply: 'serve',
+
+    config(userConfig) {
+      const root = userConfig.root ? path.resolve(userConfig.root) : process.cwd();
+      rootDir = root;
+      pgRelPath = toPosix(path.relative(root, PG_DIR)) || 'playground';
+
+      // Mirror Vite allowedHosts into the API guard so agent routes work when
+      // the dev server is accessed via a custom domain (not just loopback).
+      const allowedHosts = userConfig.server?.allowedHosts;
+      if (Array.isArray(allowedHosts)) {
+        const hosts = allowedHosts.filter(
+          (h): h is string => typeof h === 'string' && h.length > 0 && h !== 'all',
+        );
+        if (hosts.length > 0) {
+          process.env.PLAYGROUND_TRUSTED_HOSTS = hosts.join(',');
+        }
+      }
+
+      return {
+        optimizeDeps: {
+          // Setting `entries` replaces Vite's default index.html scan — list it
+          // explicitly alongside the playground entry so the scanner pre-bundles
+          // BOTH the host's deps and the playground's nested deps at startup.
+          entries: ['index.html', `${pgRelPath}/ui/main.tsx`],
+        },
+        resolve: {
+          // Belt-and-braces against a duplicate React sneaking into the nested
+          // install (peerDependencies normally keep it out — see setup.mjs).
+          dedupe: ['react', 'react-dom'],
+        },
+        server: {
+          watch: {
+            ignored: [
+              `**/${pgRelPath}/node_modules/**`,
+              '**/.playground-temp/**',
+              `**/${pgRelPath}/iterations/iterations-images/**`,
+            ],
+          },
+        },
+      };
+    },
+
+    resolveId(id, importer) {
+      if (id === TSR_VIRTUAL_ID || id === HOST_SHIM_VIRTUAL_ID || id === VARIANTS_VIRTUAL_ID)
+        return id;
+
+      // Salvage broken relative imports in agent-generated files: agents
+      // sometimes copy a host component's relative imports verbatim, which
+      // don't resolve from the playground folder. Only consulted when the
+      // naive resolution would fail — everything else stays Vite's business.
+      if (!importer || (!id.startsWith('./') && !id.startsWith('../'))) return;
+      const importerDir = path.dirname(importer);
+      const generatedDirs = [
+        path.join(PG_DIR, 'iterations'),
+        path.join(PG_DIR, 'canvas-components'),
+      ];
+      const isGenerated = generatedDirs.some(
+        (dir) => importerDir === dir || importerDir.startsWith(dir + path.sep),
+      );
+      if (!isGenerated) return;
+      if (resolveWithExtensions(path.resolve(importerDir, id))) return; // resolves fine
+      const salvaged = salvageHostImport(id, rootDir);
+      if (salvaged) {
+        console.warn(
+          `[playground] repaired broken import "${id}" in ${path.relative(rootDir, importer)} → ${path.relative(rootDir, salvaged)}`,
+        );
+        return salvaged;
+      }
+    },
+
+    load(id) {
+      if (id === TSR_VIRTUAL_ID) return tsrWrapSource();
+      if (id === HOST_SHIM_VIRTUAL_ID) return hostShimSource();
+      if (id === VARIANTS_VIRTUAL_ID) return variantsVirtualSource();
+    },
+
+    // Rewrite host-src imports of a configured swappable component so they bind
+    // a variant-aware version (see plugin/variants.ts). No-op when no slots are
+    // declared, or on non-src / node_modules modules. Files on disk unchanged.
+    transform(code, id) {
+      const slots = getSlots();
+      if (slots.length === 0) return;
+      const srcPrefix = toPosix(path.join(rootDir, 'src')) + '/';
+      if (!toPosix(id).startsWith(srcPrefix) || id.includes('node_modules')) return;
+      const rewritten = rewriteVariantImports(code, slots);
+      return rewritten ? { code: rewritten, map: null } : undefined;
+    },
+
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        // Inject the runtime-introspection shim into HOST pages only — the
+        // playground UI entry (which also flows through this hook) is skipped.
+        const url = ctx.originalUrl ?? ctx.path ?? '';
+        if (url.startsWith(UI_BASE)) return;
+        return {
+          html,
+          tags: [
+            {
+              tag: 'script',
+              attrs: { type: 'module', src: `/@id/${HOST_SHIM_VIRTUAL_ID}` },
+              injectTo: 'body',
+            },
+          ],
+        };
+      },
+    },
+
+    configureServer(server) {
+      const root = server.config.root;
+      const projectId = computeProjectId(root);
+
+      // ── /__playground — the UI entry ────────────────────────────────────
+      server.middlewares.use(async (req, res, next) => {
+        const url = (req.url ?? '').split('?')[0];
+        if (url !== UI_BASE && !url.startsWith(`${UI_BASE}/`)) return next();
+        if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+        try {
+          if (!nestedDepsInstalled()) {
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'text/html');
+            res.end(buildSetupRequiredHtml(pgRelPath));
+            return;
+          }
+          const html = buildEntryHtml({
+            projectId,
+            cursorChatEnabled: await getCursorChatFlag(server),
+            pgRelPath,
+            sessionToken,
+          });
+          const transformed = await server.transformIndexHtml(req.url ?? UI_BASE, html);
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'text/html');
+          res.end(transformed);
+        } catch (err) {
+          next(err);
+        }
+      });
+
+      // ── /playground/api/* — ported route handlers ───────────────────────
+      // The router module is ssr-loaded lazily on first request (and re-loaded
+      // automatically by Vite's module graph when its files change), so the
+      // playground's server code is editable live like any other source file.
+      server.middlewares.use(API_BASE, (req, res, next) => {
+        void handleApi(server, pgRelPath, req, res).catch((err) => {
+          if (res.headersSent) {
+            res.end();
+            console.error('[playground] API handler failed mid-response:', err);
+            return;
+          }
+          next(err);
+        });
+      });
+    },
+  };
+
+  // Separate post-enforced plugin: rewrite '@tanstack/react-router' to the
+  // registering wrapper in host modules that CREATE a router. Post order so it
+  // sees the compiled JS (after the React/TS transform) with intact ESM
+  // imports. Conservative predicate — host src only, both the package import
+  // and a createRouter call present. Tier-1 is corroborative: if this rewrite
+  // ever misfires for an exotic host, discovery still works via the static
+  // adapter + config tiers.
+  const tsrRewrite: Plugin = {
+    name: 'design-playground:tsr-rewrite',
+    apply: 'serve',
+    enforce: 'post',
+    transform(code, id) {
+      const srcPrefix = toPosix(path.join(rootDir, 'src')) + '/';
+      if (!toPosix(id).startsWith(srcPrefix)) return;
+      if (!code.includes('createRouter') || !code.includes('@tanstack/react-router')) return;
+      if (id.includes('node_modules')) return;
+      return {
+        code: code
+          .split(`'@tanstack/react-router'`)
+          .join(`'${TSR_VIRTUAL_ID}'`)
+          .split(`"@tanstack/react-router"`)
+          .join(`"${TSR_VIRTUAL_ID}"`),
+        map: null,
+      };
+    },
+  };
+
+  return [main, tsrRewrite];
+}
+
+type RouterModule = {
+  handleApiRequest: (
+    req: Connect.IncomingMessage,
+    res: import('node:http').ServerResponse,
+    ctx: { server: ViteDevServer; apiBase: string },
+  ) => Promise<void>;
+};
+
+async function handleApi(
+  server: ViteDevServer,
+  pgRelPath: string,
+  req: Connect.IncomingMessage,
+  res: import('node:http').ServerResponse,
+): Promise<void> {
+  if (!nestedDepsInstalled()) {
+    res.statusCode = 503;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(
+      JSON.stringify({
+        success: false,
+        error: `Playground dependencies missing — run: node ${pgRelPath}/setup.mjs`,
+      }),
+    );
+    return;
+  }
+  const mod = (await server.ssrLoadModule(`/${pgRelPath}/server/router.ts`)) as RouterModule;
+  await mod.handleApiRequest(req, res, { server, apiBase: API_BASE });
+}
+
+/** CursorChat is gated behind a PostHog feature flag (defaults off). Loaded
+ * through the ssr module so the PostHog client lives in playground code, not
+ * the config bundle; any failure means "off". */
+async function getCursorChatFlag(server: ViteDevServer): Promise<boolean> {
+  try {
+    const mod = (await server.ssrLoadModule(
+      `/${toPosix(path.relative(server.config.root, PG_DIR))}/lib/telemetry/server.ts`,
+    )) as { getFeatureFlag?: (flag: string, fallback: boolean) => Promise<boolean>; initTelemetryNotice?: () => void };
+    mod.initTelemetryNotice?.();
+    return (await mod.getFeatureFlag?.('playground-cursor-chat', false)) ?? false;
+  } catch {
+    return false;
+  }
+}

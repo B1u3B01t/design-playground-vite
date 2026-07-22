@@ -1,0 +1,24 @@
+{
+  "name": "vite-playground",
+  "version": "0.1.0",
+  "description": "Installable Design Playground for Vite apps — a dev-only visual canvas with an agent-CLI AI flow, vendored into your repo with one command.",
+  "type": "module",
+  "bin": {
+    "vite-playground": "./bin/vite-playground.mjs"
+  },
+  "files": [
+    "bin",
+    "installer",
+    "template",
+    "templates",
+    "docs",
+    "README.md"
+  ],
+  "scripts": {
+    "build-manifest": "node scripts/build-manifest.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "SEE LICENSE IN template/LICENSE.txt"
+}

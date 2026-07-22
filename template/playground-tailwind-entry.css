@@ -1,0 +1,79 @@
+/*
+ * Tailwind compilation entry, imported by `ui/main.tsx`.
+ * Brings in Tailwind + typography + animate for the playground's OWN TS sources
+ * (@source scoped to this dir — `source(none)` disables automatic project-wide
+ * scanning so the two sheets never race). The host's global CSS — imported by
+ * ui/main.tsx via playground.config `hostCss` — compiles the utilities used by
+ * HOST components.
+ *
+ * The semantic `--color-*` / `--font-*` mappings mirror shadcn-convention host
+ * tokens so preview utilities (bg-background, font-sans, …) resolve against the
+ * HOST's :root tokens where they exist. Hosts with custom token names can get
+ * full coverage by adding `@source "../playground";` to their own CSS entry.
+ * The private `--color-pg-*` / `--font-pg-*` mappings back the playground
+ * chrome's fixed, host-independent neutral theme.
+ */
+@import "tailwindcss" source(none);
+@plugin "@tailwindcss/typography";
+@import "tw-animate-css";
+
+@source "./**/*.tsx";
+@source "./**/*.ts";
+
+/* stylelint-disable at-rule-no-unknown, csstools/use-nesting */
+@theme inline {
+  --color-background: var(--background, var(--surface, #ffffff));
+  --color-foreground: var(--foreground, var(--fg, #0a0a0a));
+  --font-sans: var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+  --font-mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  --font-pg-sans: var(--pg-font-sans);
+  --font-pg-mono: var(--pg-font-mono);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  /* Private chrome namespace — backs the chrome's pg- utilities; never
+     inherited by `.app-theme` previews. */
+  --color-pg-background: var(--pg-background);
+  --color-pg-foreground: var(--pg-foreground);
+  --color-pg-popover: var(--pg-popover);
+  --color-pg-popover-foreground: var(--pg-popover-foreground);
+  --color-pg-muted: var(--pg-muted);
+  --color-pg-muted-foreground: var(--pg-muted-foreground);
+  --color-pg-accent: var(--pg-accent);
+  --color-pg-accent-foreground: var(--pg-accent-foreground);
+  --color-pg-border: var(--pg-border);
+  --color-pg-input: var(--pg-input);
+  --color-pg-ring: var(--pg-ring);
+  --color-pg-destructive: var(--pg-destructive);
+}
+/* stylelint-enable at-rule-no-unknown, csstools/use-nesting */
