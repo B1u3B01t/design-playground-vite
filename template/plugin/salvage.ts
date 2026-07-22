@@ -86,5 +86,5 @@ export function salvageHostImport(specifier: string, rootDir: string): string | 
       `[playground] ambiguous salvage for "${specifier}" — ${matches.length} candidates, using ${matches[0]}`,
     );
   }
-  return matches[0];
+  return matches[0] ?? null;
 }

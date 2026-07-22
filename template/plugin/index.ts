@@ -225,7 +225,7 @@ export function playground(): Plugin[] {
 
       // ── /__playground — the UI entry ────────────────────────────────────
       server.middlewares.use(async (req, res, next) => {
-        const url = (req.url ?? '').split('?')[0];
+        const url = (req.url ?? '').split('?')[0] ?? '';
         if (url !== UI_BASE && !url.startsWith(`${UI_BASE}/`)) return next();
         if (req.method !== 'GET' && req.method !== 'HEAD') return next();
         try {

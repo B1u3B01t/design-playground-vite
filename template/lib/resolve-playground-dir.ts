@@ -92,13 +92,10 @@ export function resolvePlaygroundDir(): string {
   const candidates = CANDIDATE_RELATIVE_DIRS.map((d) => path.join(root, d));
 
   const withShell = candidates.filter((dir) => fs.existsSync(dir) && hasAppShell(dir));
-  if (withShell.length === 1) {
-    cachedDir = withShell[0];
-    return cachedDir;
-  }
-  if (withShell.length > 1) {
+  const firstWithShell = withShell[0];
+  if (firstWithShell !== undefined) {
     const appDir = path.join(root, 'app', 'playground');
-    cachedDir = withShell.includes(appDir) ? appDir : withShell[0];
+    cachedDir = withShell.length > 1 && withShell.includes(appDir) ? appDir : firstWithShell;
     return cachedDir;
   }
 
@@ -108,9 +105,9 @@ export function resolvePlaygroundDir(): string {
     return cachedDir;
   }
 
-  const existing = candidates.filter((dir) => fs.existsSync(dir));
-  if (existing.length > 0) {
-    cachedDir = existing[0];
+  const firstExisting = candidates.find((dir) => fs.existsSync(dir));
+  if (firstExisting !== undefined) {
+    cachedDir = firstExisting;
     return cachedDir;
   }
 

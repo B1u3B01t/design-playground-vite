@@ -130,7 +130,7 @@ export function getComponentRoots(pgDir?: string): string[] {
 
 /** The first configured component root (the host's main source dir). */
 export function primaryComponentRoot(pgDir?: string): string {
-  return getComponentRoots(pgDir)[0] ?? DEFAULT_COMPONENT_ROOTS[0];
+  return getComponentRoots(pgDir)[0] ?? 'src';
 }
 
 /** The configured router kind (`auto` = detect from host dependencies). */
