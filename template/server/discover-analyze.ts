@@ -30,6 +30,7 @@ const log = (...args: unknown[]) => { if (DEBUG) console.log(LOG_PREFIX, ...args
 const PLAYGROUND_DIR = resolvePlaygroundDir();
 const DISCOVERY_JSON_PATH = path.join(PLAYGROUND_DIR, DISCOVERY_MANIFEST_FILENAME);
 const DATA_DIR = path.join(PLAYGROUND_DIR, 'data');
+const TEMP_DIR = path.join(process.cwd(), '.playground-temp');
 
 // Track in-progress analyses to prevent duplicates
 const analyzingIds = new Set<string>();
@@ -69,6 +70,29 @@ interface AnalysisResult {
 }
 
 const VALID_REGISTRY_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/** Project-root-relative path the agent writes its analysis result to. */
+function analysisResultRelPath(id: string): string {
+  const safe = id.replace(/[^a-zA-Z0-9_-]/g, '_');
+  return `.playground-temp/analysis-result-${safe}.json`;
+}
+
+/**
+ * Read (and remove) the agent-written result file. The file is the PRIMARY
+ * channel: agent CLIs reliably write files but tend to summarize their final
+ * message, swallowing the literal `ANALYSIS_RESULT:` stdout line.
+ */
+function readAnalysisResultFile(id: string): AnalysisResult | null {
+  const file = path.join(process.cwd(), analysisResultRelPath(id));
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as AnalysisResult;
+    fs.rmSync(file, { force: true });
+    if (parsed && typeof parsed === 'object') return parsed;
+  } catch {
+    // Absent or unparseable — fall back to the stdout marker.
+  }
+  return null;
+}
 
 /**
  * Extract and parse the last `ANALYSIS_RESULT: {json}` line from agent stdout.
@@ -199,12 +223,17 @@ export async function POST(req: Request) {
     console.warn(`${LOG_PREFIX} Props snapshot fetch failed for "${id}" — continuing without it:`, e);
   }
 
+  // The result file is the primary reporting channel — clear any stale one.
+  fs.mkdirSync(TEMP_DIR, { recursive: true });
+  fs.rmSync(path.join(process.cwd(), analysisResultRelPath(id)), { force: true });
+
   const prompt = discoveryAnalyzePrompt({
     id,
     name,
     componentPath,
     type,
     playgroundDir: playgroundRelPath,
+    resultFile: analysisResultRelPath(id),
     propsSnapshot,
     parentId,
   });
@@ -271,18 +300,19 @@ export async function POST(req: Request) {
           return;
         }
 
-        // The agent no longer edits registry.tsx/discovery.json. It prints a
-        // single `ANALYSIS_RESULT: {json}` line. Parse it — a missing/invalid
-        // result is a hard failure (no more silent exit-0 "success").
-        const analysis = parseAnalysisResult(stdout);
+        // The agent no longer edits registry.tsx/discovery.json. It reports
+        // through the result file (primary) or a single `ANALYSIS_RESULT:
+        // {json}` stdout line (fallback). A missing/invalid result is a hard
+        // failure (no more silent exit-0 "success").
+        const analysis = readAnalysisResultFile(id) ?? parseAnalysisResult(stdout);
         if (!analysis) {
-          console.error(`${LOG_PREFIX} No ANALYSIS_RESULT line from agent for "${name}"`);
+          console.error(`${LOG_PREFIX} No analysis result (file or stdout line) from agent for "${name}"`);
           resolve(Response.json(
             {
               success: false,
               error:
-                'Analysis completed but the agent did not print an ANALYSIS_RESULT line. ' +
-                'The component was not added.',
+                'Analysis completed but the agent reported no result (neither the ' +
+                'result file nor an ANALYSIS_RESULT line). The component was not added.',
             },
             { status: 500 },
           ));

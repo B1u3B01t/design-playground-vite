@@ -4,12 +4,15 @@
  * The agent NO LONGER edits registry.tsx or discovery.json. It only:
  *   1. Writes `data/<Name>.mockData.ts` with realistic mock props.
  *   2. (Optionally) adds a props fetcher for live-data components.
- *   3. Prints a single `ANALYSIS_RESULT: {json}` line to stdout.
+ *   3. Writes the analysis JSON to a result file (and echoes it as an
+ *      `ANALYSIS_RESULT: {json}` stdout line as a fallback channel — CLIs
+ *      that summarize their final message drop the literal line, but file
+ *      writes land verbatim).
  *
- * The analyze ROUTE parses that line, validates it, writes it into
- * discovery.json, and runs the deterministic registry codegen. This keeps
- * registry.tsx untouched by the agent — a bad agent edit can no longer brick
- * the whole playground.
+ * The analyze ROUTE reads the file (or the line), validates it, writes it
+ * into discovery.json, and runs the deterministic registry codegen. This
+ * keeps registry.tsx untouched by the agent — a bad agent edit can no longer
+ * brick the whole playground.
  */
 
 interface DiscoveryAnalyzeParams {
@@ -18,6 +21,8 @@ interface DiscoveryAnalyzeParams {
   componentPath: string;
   type: 'page' | 'component';
   playgroundDir: string;
+  /** Project-root-relative path the agent must write the analysis JSON to. */
+  resultFile: string;
   /** Real data fetched from the app's data source. Use verbatim for mock props. */
   propsSnapshot?: Record<string, unknown>;
   /** If this is a child component, the parent's registry ID. */
@@ -30,6 +35,7 @@ export function discoveryAnalyzePrompt({
   componentPath,
   type,
   playgroundDir,
+  resultFile,
   propsSnapshot,
   parentId,
 }: DiscoveryAnalyzeParams): string {
@@ -121,15 +127,12 @@ Open \`${playgroundDir}/lib/props-fetchers.server.ts\`.
   - Only import what the host app already has. Do NOT add new dependencies.
 - **If the component is purely static**, skip this step entirely.
 
-## Step 4: Emit the analysis result
+## Step 4: Write the analysis result
 
-Print EXACTLY ONE line to stdout, on its own line, of the form:
+Create a file at: \`${resultFile}\` (create its directory if needed).
 
-\`\`\`
-ANALYSIS_RESULT: {json}
-\`\`\`
-
-where \`{json}\` is a single-line JSON object. Two shapes are allowed.
+The file must contain a SINGLE JSON object — no markdown fences, no comments,
+no surrounding text. Two shapes are allowed.
 
 **Success** (the component was prepared):
 
@@ -152,8 +155,10 @@ where \`{json}\` is a single-line JSON object. Two shapes are allowed.
 { "registryId": "<kebab-case id>", "label": "${name}", "skipped": { "reason": "<short explanation>" } }
 \`\`\`
 
-Rules for the ANALYSIS_RESULT line:
-- Print it LAST, after all files are written. Print nothing else on that line.
+Rules for the analysis result:
+- Write \`${resultFile}\` LAST, after every other file.
+- ALSO print the same JSON to stdout on one line as \`ANALYSIS_RESULT: {json}\`
+  (a fallback channel in case the file write is sandboxed away).
 - \`importPath\`/\`sourcePath\` MUST be correct relative to the project root (\`@/\` maps to \`src/\`; write them WITHOUT the alias, e.g. \`src/components/Team.tsx\`).
 - \`exportName\` is \`"default"\` for default-exported components, otherwise the exact named export.
 - \`registryId\` MUST be the kebab-case component name from Step 1 (NOT the discovery entry id \`${id}\`).
@@ -170,7 +175,7 @@ Size guidelines:
 - Do NOT edit \`${playgroundDir}/registry.tsx\` — it is auto-generated from your ANALYSIS_RESULT. Editing it will be overwritten and can break the app.
 - Do NOT edit \`${playgroundDir}/discovery.json\` — the analyze route owns it.
 - Do NOT create any wrapper or \`discovered/\` files — there is no \`discovered/\` directory.
-- Only touch: \`${playgroundDir}/data/${mockDataFilename}\` and (if the component fetches data) \`${playgroundDir}/lib/props-fetchers.server.ts\`.
+- Only touch: \`${playgroundDir}/data/${mockDataFilename}\`, \`${resultFile}\`, and (if the component fetches data) \`${playgroundDir}/lib/props-fetchers.server.ts\`.
 - The props fetcher key MUST match the kebab-case \`registryId\` exactly.
 `;
 }
