@@ -35,6 +35,7 @@ import './lib/ngrok-headers';
 import { requireCursorAuthForProvider } from './lib/require-cursor-auth';
 import { previewSchemeClass, previewSchemeDataTheme, usePreviewColorSchemeStore } from './lib/preview-color-scheme-store';
 import ProviderSetupScreen from './components/ProviderSetupScreen';
+import OnboardingWizard from './ui/onboarding/OnboardingWizard';
 import { useModelSettingsStore } from './lib/model-settings-store';
 import type { ProviderId } from './lib/providers/types';
 
@@ -1000,6 +1001,15 @@ export default function PlaygroundClient({
     <>
       {toaster}
       {content}
+      {/* First-run onboarding — floats over the canvas once a provider works;
+          renders null when every step is done/skipped or it was dismissed. */}
+      {preflightPassed && !showSetupScreen && (
+        <OnboardingWizard
+          activeProvider={activeProvider}
+          designAutogen={designAutogen}
+          designAutogenElapsed={designAutogenElapsed}
+        />
+      )}
     </>
   );
 }

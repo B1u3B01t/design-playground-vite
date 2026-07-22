@@ -9,6 +9,9 @@
 # flag cache, and route patch output. Purely local, never committed.
 .playground-temp/
 
+# First-run onboarding progress — per-checkout state, never committed.
+.onboarding.json
+
 # Nested dependency install — created locally by setup.mjs (local-dev only).
 # Keeps deps out of the host repo even if this folder itself is tracked.
 /node_modules/

@@ -26,6 +26,7 @@ const routes: Record<string, () => Promise<HandlerMap>> = {
     GET: () => Response.json({ ok: true, playground: 'vite' }),
   }),
 
+  '/onboarding': () => import('./onboarding') as Promise<HandlerMap>,
   '/discover': () => import('./discover') as Promise<HandlerMap>,
   '/discover/analyze': () => import('./discover-analyze') as Promise<HandlerMap>,
   '/discover/commit': () => import('./discover-commit') as Promise<HandlerMap>,
