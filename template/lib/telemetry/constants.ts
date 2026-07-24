@@ -29,7 +29,7 @@ export const TELEMETRY_NOTICE_TOAST_MS = 4_000;
 
 /** Where the full telemetry documentation lives. */
 export const TELEMETRY_DOCS_URL =
-  'https://github.com/B1u3B01t/design-playground/blob/master/TELEMETRY.md';
+  'https://github.com/b1u3b01t/design-playground-vite/blob/main/TELEMETRY.md';
 
 /** Every event name the playground can emit. The schema in schema.ts is the
  * single source of truth for which properties each event may carry. */

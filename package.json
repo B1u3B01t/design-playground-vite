@@ -1,9 +1,10 @@
 {
-  "name": "vite-playground",
+  "name": "design-playground-vite",
   "version": "0.1.0",
-  "description": "Installable Design Playground for Vite apps — a dev-only visual canvas with an agent-CLI AI flow, vendored into your repo with one command.",
+  "description": "Installable Design Playground for Vite apps — a dev-only visual canvas with an agent-CLI AI flow (Claude Code, Cursor, Codex), vendored into your repo with one command.",
   "type": "module",
   "bin": {
+    "design-playground-vite": "./bin/vite-playground.mjs",
     "vite-playground": "./bin/vite-playground.mjs"
   },
   "files": [
@@ -11,10 +12,36 @@
     "installer",
     "template",
     "docs",
-    "README.md"
+    "README.md",
+    "LICENSE.md"
   ],
+  "scripts": {
+    "prepublishOnly": "node --check bin/vite-playground.mjs && node --check installer/detect.mjs && node --check installer/copy.mjs && node --check installer/generate.mjs && node --check installer/patch-vite.mjs && node --check template/setup.mjs"
+  },
   "engines": {
     "node": ">=20"
   },
-  "license": "SEE LICENSE IN template/LICENSE.txt"
+  "license": "(MIT AND PolyForm-Shield-1.0.0)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/b1u3b01t/design-playground-vite.git"
+  },
+  "homepage": "https://github.com/b1u3b01t/design-playground-vite#readme",
+  "bugs": {
+    "url": "https://github.com/b1u3b01t/design-playground-vite/issues"
+  },
+  "keywords": [
+    "vite",
+    "design",
+    "playground",
+    "canvas",
+    "react",
+    "tailwind",
+    "claude-code",
+    "cursor",
+    "codex",
+    "ai",
+    "design-tools",
+    "dev-tools"
+  ]
 }

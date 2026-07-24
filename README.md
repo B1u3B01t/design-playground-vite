@@ -1,4 +1,4 @@
-# vite-playground
+# design-playground-vite
 
 An installable **Design Playground** for Vite apps: a dev-only visual canvas
 (served at `/__playground` on your existing dev server) where you drop your
@@ -29,14 +29,17 @@ touched, and nothing ships in production builds (`apply: 'serve'`).
 
 ## Install
 
-From a clone of this repo:
-
 ```sh
-node <path-to>/vite-playground/bin/vite-playground.mjs init
+npx design-playground-vite@latest init
 ```
 
+(From a clone instead: `node <path-to-clone>/bin/vite-playground.mjs init`.)
+
 Run it from anywhere inside the target app; the installer walks up to the
-nearest `package.json` with a `vite` dependency. It will:
+nearest `package.json` with a `vite` dependency. **Monorepos**: run it from
+inside the app package (e.g. `apps/web/` or `frontend/web/`), not the
+workspace root — package-manager detection walks up to the root lockfile on
+its own. It will:
 
 1. Detect your package manager, router, CSS entry, and `@/` path alias.
 2. Copy `template/` → `<your-app>/playground/`.
@@ -54,10 +57,10 @@ Then start your dev server and open `http://localhost:<port>/__playground`.
 Other commands:
 
 ```sh
-vite-playground init --dir src/playground   # install under src/ instead
-vite-playground init --css src/styles/app.css
-vite-playground update                      # re-copy unmodified framework files
-vite-playground update --dry-run
+npx design-playground-vite init --dir src/playground   # install under src/ instead
+npx design-playground-vite init --css src/styles/app.css
+npx design-playground-vite@latest update               # re-copy unmodified framework files
+npx design-playground-vite update --dry-run
 ```
 
 ## How it works
@@ -97,3 +100,12 @@ Page discovery is adapter-based (`template/discovery/router-adapter.ts`):
   `playground.config.json` (`routes: [{ path, name }]`).
 
 Components work the same on every host regardless of router.
+
+## License
+
+Dual regime — see [LICENSE.md](LICENSE.md):
+
+- `bin/`, `installer/`, `docs/`: **MIT**.
+- `template/` (the playground itself, including the copy vendored into your
+  repo): **PolyForm Shield 1.0.0** — free to use in your own products; don't
+  ship a competing playground product with it.

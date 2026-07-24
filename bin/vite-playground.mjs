@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * vite-playground installer CLI.
+ * design-playground-vite installer CLI.
  *
- *   vite-playground init   [--dir <rel>] [--css <path>] [--dry-run] [--no-setup]
- *   vite-playground update [--dry-run]
+ *   npx design-playground-vite init   [--dir <rel>] [--css <path>] [--dry-run] [--no-setup]
+ *   npx design-playground-vite update [--dry-run]
  *
  * Zero dependencies — runs equally via npx or `node bin/vite-playground.mjs`
  * from a clone. `init` vendors template/ into the host repo as <host>/<dir>
@@ -73,10 +73,10 @@ function installerVersion() {
 
 function usage() {
   console.log(`
-${bold('vite-playground')} — install the Design Playground into a Vite app
+${bold('design-playground-vite')} — install the Design Playground into a Vite app
 
-  ${cyan('vite-playground init')}   [--dir <rel>] [--css <path>] [--dry-run] [--no-setup]
-  ${cyan('vite-playground update')} [--dry-run]
+  ${cyan('npx design-playground-vite init')}   [--dir <rel>] [--css <path>] [--dry-run] [--no-setup]
+  ${cyan('npx design-playground-vite update')} [--dry-run]
 
 Run from anywhere inside the target app. init copies the playground into
 <host>/playground (or --dir, e.g. src/playground), generates host config,
@@ -93,7 +93,7 @@ function resolveHost() {
     process.exit(1);
   }
   if (path.resolve(hostRoot) === path.resolve(REPO_DIR)) {
-    console.error(red('Refusing to install into the vite-playground repo itself.'));
+    console.error(red('Refusing to install into the design-playground-vite repo itself.'));
     process.exit(1);
   }
   return hostRoot;
