@@ -20,8 +20,11 @@
    pages render in iframes and never see it. */
 @import "./theme-map.css";
 @import "tailwindcss" source(none);
-@plugin "@tailwindcss/typography";
+/* All @imports before any other statement (@plugin included): hosts compiling
+   through @tailwindcss/postcss enforce spec-legal @import ordering, unlike the
+   Tailwind Vite plugin. */
 @import "tw-animate-css";
+@plugin "@tailwindcss/typography";
 
 @source "./**/*.tsx";
 @source "./**/*.ts";
