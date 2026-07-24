@@ -229,6 +229,11 @@ function mergeStaticWithStored(
       usedPaths.add(s.path);
       merged.push({
         ...hit,
+        // `route` is deterministic ground truth from the static inventory —
+        // the agent flow never persists it, so a stored page would otherwise
+        // shadow the static record and vanish from the sidebar's Pages
+        // section the moment enrichment completes.
+        ...(s.route !== undefined && hit.route === undefined ? { route: s.route } : {}),
         // Back-compat: a stored entry without `enriched` came from the agent.
         enriched: hit.enriched ?? true,
       });
