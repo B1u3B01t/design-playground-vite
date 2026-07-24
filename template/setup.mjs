@@ -18,9 +18,9 @@
 
 import { readFileSync, existsSync, mkdirSync, writeFileSync, readSync } from 'fs';
 import { execSync } from 'child_process';
-import { join, dirname, relative } from 'path';
+import { join, dirname, isAbsolute, relative } from 'path';
 import { fileURLToPath } from 'url';
-import { homedir } from 'os';
+import { homedir, tmpdir } from 'os';
 import { randomUUID } from 'crypto';
 import {
   ensureHostGitignore,
@@ -56,11 +56,22 @@ function findUp(startDir, fileName) {
 }
 
 // ── Detect package manager ─────────────────────────────────────────────────
+// Walks up from the host root so monorepos keeping the lockfile at the
+// workspace root (host package nested below) detect correctly. Nearest marker
+// wins; the walk stops at the repo boundary (.git) so an unrelated lockfile in
+// a parent directory can't leak in. Keep in sync with installer/detect.mjs.
 function detectPackageManager(root) {
-  if (existsSync(join(root, 'bun.lockb')) || existsSync(join(root, 'bun.lock'))) return 'bun';
-  if (existsSync(join(root, 'pnpm-lock.yaml'))) return 'pnpm';
-  if (existsSync(join(root, 'yarn.lock'))) return 'yarn';
-  return 'npm';
+  let dir = root;
+  while (true) {
+    const has = (f) => existsSync(join(dir, f));
+    if (has('bun.lockb') || has('bun.lock')) return 'bun';
+    if (has('pnpm-lock.yaml') || has('pnpm-workspace.yaml')) return 'pnpm';
+    if (has('yarn.lock')) return 'yarn';
+    if (has('package-lock.json')) return 'npm';
+    const parent = dirname(dir);
+    if (has('.git') || parent === dir) return 'npm';
+    dir = parent;
+  }
 }
 
 // ── Anonymous telemetry (content-free; see TELEMETRY.md) ───────────────────
@@ -75,7 +86,11 @@ function telemetryConfigPath() {
     process.platform === 'win32' && process.env.APPDATA
       ? process.env.APPDATA
       : process.env.XDG_CONFIG_HOME || join(homedir(), '.config');
-  return join(base, 'design-playground', 'telemetry.json');
+  // A relative base (relative XDG_CONFIG_HOME per spec must be ignored; some
+  // sandboxes hand out a relative HOME) would silently write inside the host
+  // repo — divert to the OS tmpdir instead. Keep in sync with lib/telemetry/server.ts.
+  const absBase = isAbsolute(base) ? base : join(tmpdir(), 'design-playground-config');
+  return join(absBase, 'design-playground', 'telemetry.json');
 }
 
 const CI_ENV_VARS = [

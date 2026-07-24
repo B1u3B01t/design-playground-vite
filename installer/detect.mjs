@@ -38,13 +38,21 @@ export function hostDeps(hostRoot) {
   return { ...pkg.dependencies, ...pkg.devDependencies };
 }
 
-/** Same lockfile heuristics as template/setup.mjs. */
+/** Same lockfile heuristics as template/setup.mjs: walk up from hostRoot so
+ * monorepos keeping the lockfile at the workspace root detect correctly.
+ * Nearest marker wins; the walk stops at the repo boundary (.git). */
 export function detectPackageManager(hostRoot) {
-  const has = (f) => fs.existsSync(path.join(hostRoot, f));
-  if (has('bun.lockb') || has('bun.lock')) return 'bun';
-  if (has('pnpm-lock.yaml') || has('pnpm-workspace.yaml')) return 'pnpm';
-  if (has('yarn.lock')) return 'yarn';
-  return 'npm';
+  let dir = path.resolve(hostRoot);
+  while (true) {
+    const has = (f) => fs.existsSync(path.join(dir, f));
+    if (has('bun.lockb') || has('bun.lock')) return 'bun';
+    if (has('pnpm-lock.yaml') || has('pnpm-workspace.yaml')) return 'pnpm';
+    if (has('yarn.lock')) return 'yarn';
+    if (has('package-lock.json')) return 'npm';
+    const parent = path.dirname(dir);
+    if (has('.git') || parent === dir) return 'npm';
+    dir = parent;
+  }
 }
 
 /** 'tanstack' | 'react-router' | 'none' from host dependencies. */
