@@ -37,6 +37,7 @@ import {
 } from './shim';
 import { resolveWithExtensions, salvageHostImport } from './salvage';
 import { ensureRegistryModulesGen } from './gen-modules';
+import { collectHostThemeTokens, hostThemeBlock } from './host-theme';
 import { componentRootPrefixes, getRouterKind } from '../lib/host-paths';
 import {
   VARIANTS_VIRTUAL_ID,
@@ -395,6 +396,8 @@ export function playground(): Plugin[] {
             cursorChatEnabled: await getCursorChatFlag(server),
             pgRelPath,
             sessionToken,
+            // Re-scanned per page load so theme edits don't need a restart.
+            hostTheme: collectHostThemeTokens(root, PG_DIR),
           });
           const transformed = await server.transformIndexHtml(req.url ?? UI_BASE, html);
           res.statusCode = 200;
@@ -467,7 +470,35 @@ export function playground(): Plugin[] {
     },
   };
 
-  return [main, tsrRewrite];
+  // Agent-generated files (iterations, canvas components, variants) are
+  // written in the HOST's design vocabulary (bg-surface, font-display, …).
+  // They render in the playground document, whose utilities compile in the
+  // playground's OWN Tailwind unit (playground-tailwind-entry.css, scoped to
+  // playground sources) — a unit that knows nothing about the host's @theme,
+  // so host-token utilities emit no CSS at all. Bridge it here: append the
+  // host's scanned @theme declarations to the playground entry at transform
+  // time, as `@theme inline` tokens referencing the LIVE :root variables
+  // (hostCss loads in the same document) with the scanned values as
+  // fallbacks. In-memory only — no host file is read differently, nothing is
+  // written to disk, and the host's own pipeline is never touched. (Injecting
+  // @source/@theme into the HOST's stylesheet instead is a dead end: it can
+  // break @import ordering, and Tailwind ignores late @source directives.)
+  const hostThemeBridge: Plugin = {
+    name: 'design-playground:host-theme-bridge',
+    apply: 'serve',
+    enforce: 'pre',
+    transform(code, id) {
+      const file = id.split('?')[0] ?? id;
+      if (toPosix(file) !== `${toPosix(PG_DIR)}/playground-tailwind-entry.css`) return;
+      const tokens = collectHostThemeTokens(rootDir, PG_DIR);
+      if (!tokens) return;
+      // The entry already uses @theme after other statements, so appending is
+      // safe — unlike @source, late @theme blocks are honored by Tailwind.
+      return { code: code + hostThemeBlock(tokens), map: null };
+    },
+  };
+
+  return [main, tsrRewrite, hostThemeBridge];
 }
 
 type RouterModule = {

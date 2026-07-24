@@ -1,6 +1,6 @@
 {
   "name": "design-playground-vite",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Installable Design Playground for Vite apps — a dev-only visual canvas with an agent-CLI AI flow (Claude Code, Cursor, Codex), vendored into your repo with one command.",
   "type": "module",
   "bin": {

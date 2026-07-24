@@ -21,6 +21,9 @@ export interface EntryHtmlOptions {
   pgRelPath: string;
   /** Per-session CSRF token required on mutating API requests. */
   sessionToken: string;
+  /** Tailwind v4 theme tokens discovered in the host's CSS (null = none found).
+   * Read by prompt builders to keep the agent on the host's palette. */
+  hostTheme?: { colors: string[]; fonts: string[] } | null;
 }
 
 export function buildEntryHtml(opts: EntryHtmlOptions): string {
@@ -28,7 +31,8 @@ export function buildEntryHtml(opts: EntryHtmlOptions): string {
     `window.__PG_PROJECT_ID__=${JSON.stringify(opts.projectId)};` +
     `window.__PG_CURSOR_CHAT_ENABLED__=${JSON.stringify(opts.cursorChatEnabled)};` +
     `window.__PG_REL_PATH__=${JSON.stringify(opts.pgRelPath)};` +
-    `window.__PG_SESSION_TOKEN__=${JSON.stringify(opts.sessionToken)};`;
+    `window.__PG_SESSION_TOKEN__=${JSON.stringify(opts.sessionToken)};` +
+    (opts.hostTheme ? `window.__PG_HOST_THEME__=${JSON.stringify(opts.hostTheme)};` : '');
   return `<!doctype html>
 <html lang="en">
   <head>

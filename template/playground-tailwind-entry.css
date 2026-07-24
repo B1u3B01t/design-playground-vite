@@ -8,8 +8,12 @@
  *
  * The semantic `--color-*` / `--font-*` mappings mirror shadcn-convention host
  * tokens so preview utilities (bg-background, font-sans, …) resolve against the
- * HOST's :root tokens where they exist. Hosts with custom token names can get
- * full coverage by adding `@source "../playground";` to their own CSS entry.
+ * HOST's :root tokens where they exist. Hosts with custom token names are
+ * covered automatically: the plugin's host-theme bridge appends the host's
+ * scanned `@theme` declarations to this sheet in-memory at serve time
+ * (design-playground:host-theme-bridge in plugin/index.ts), so agent-written
+ * utilities like bg-<host-token> compile here and resolve against the live
+ * :root values.
  * The private `--color-pg-*` / `--font-pg-*` mappings back the playground
  * chrome's fixed, host-independent neutral theme.
  */

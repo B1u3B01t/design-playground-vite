@@ -120,3 +120,80 @@ export function rewriteTsconfigPaths(pgDir, playgroundPathsTarget) {
     return false;
   }
 }
+
+// ---------------------------------------------------------------------------
+// theme-map.css autofill
+// ---------------------------------------------------------------------------
+
+/** shadcn-convention names the playground's preview utilities resolve. */
+const SHADCN_TOKEN_NAMES = [
+  'background', 'foreground', 'card', 'card-foreground', 'popover',
+  'popover-foreground', 'primary', 'primary-foreground', 'secondary',
+  'secondary-foreground', 'muted', 'muted-foreground', 'accent',
+  'accent-foreground', 'destructive', 'border', 'input', 'ring',
+];
+
+function walkCss(dir, out, depth = 0) {
+  if (depth > 6) return;
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue;
+    const abs = path.join(dir, entry.name);
+    if (entry.isDirectory()) walkCss(abs, out, depth + 1);
+    else if (entry.isFile() && entry.name.endsWith('.css')) out.push(abs);
+  }
+}
+
+/** Collect `--color-<name>` declarations from @theme blocks under componentRoots. */
+export function collectHostColorTokens(hostRoot, componentRoots) {
+  const names = new Set();
+  const files = [];
+  for (const root of componentRoots) walkCss(path.join(hostRoot, root), files);
+  for (const file of files) {
+    let source = '';
+    try {
+      source = fs.readFileSync(file, 'utf8');
+    } catch {
+      continue;
+    }
+    for (const block of source.matchAll(/@theme[^{]*\{([\s\S]*?)\}/g)) {
+      for (const decl of (block[1] ?? '').matchAll(/--color-([a-z0-9][a-z0-9-]*)\s*:/g)) {
+        names.add(decl[1]);
+      }
+    }
+  }
+  return names;
+}
+
+/**
+ * Fill playground/theme-map.css with exact-name aliases: where the host's
+ * Tailwind v4 theme defines `--color-<shadcn-name>`, alias `--<shadcn-name>`
+ * to it so the playground's preview utilities inherit the host palette.
+ * Exact matches only — anything opinionated stays a hand edit (the file is
+ * generated-and-editable; `update` never touches it). Returns the alias count.
+ */
+export function generateThemeMap(pgDir, hostRoot, componentRoots) {
+  const hostTokens = collectHostColorTokens(hostRoot, componentRoots);
+  const aliases = SHADCN_TOKEN_NAMES.filter((name) => hostTokens.has(name));
+  if (aliases.length === 0) return 0;
+  const file = path.join(pgDir, 'theme-map.css');
+  let raw = '';
+  try {
+    raw = fs.readFileSync(file, 'utf8');
+  } catch {
+    return 0;
+  }
+  const block =
+    `\n/* Auto-generated at install from the host's @theme blocks (exact name\n` +
+    `   matches only). Extend or correct by hand — update never touches this. */\n` +
+    `:root {\n` +
+    aliases.map((name) => `  --${name}: var(--color-${name});`).join('\n') +
+    `\n}\n`;
+  fs.writeFileSync(file, raw + block);
+  return aliases.length;
+}

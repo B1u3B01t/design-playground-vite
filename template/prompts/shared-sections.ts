@@ -10,10 +10,36 @@ import type { StylingMode } from '../lib/constants';
 // Styling constraint resolvers
 // ---------------------------------------------------------------------------
 
+/** Host Tailwind v4 theme tokens, injected into the /__playground bootstrap by
+ * the plugin (window.__PG_HOST_THEME__). Read via globalThis so this module
+ * stays importable server-side, where the global is simply absent. */
+function readHostTheme(): { colors: string[]; fonts: string[] } | null {
+  const t = (globalThis as { __PG_HOST_THEME__?: { colors?: string[]; fonts?: string[] } })
+    .__PG_HOST_THEME__;
+  if (!t || !Array.isArray(t.colors) || t.colors.length === 0) return null;
+  return { colors: t.colors, fonts: Array.isArray(t.fonts) ? t.fonts : [] };
+}
+
 /** Returns the styling constraint instruction for a given mode */
 export function getStylingConstraint(mode: StylingMode): string {
   if (mode === 'inline-css') {
     return 'You may use inline style={{}} for any CSS property. Do NOT use Tailwind utility classes for visual styling. Use inline styles for maximum creative expressiveness.';
+  }
+  const theme = readHostTheme();
+  if (theme) {
+    const fontLine =
+      theme.fonts.length > 0
+        ? ` Font tokens: ${theme.fonts.map((f) => `font-${f}`).join(', ')}.`
+        : '';
+    return (
+      `This app's Tailwind theme defines EXACTLY these color tokens: ${theme.colors.join(', ')}. ` +
+      `Style with them as bg-<token>, text-<token>, border-<token>, etc. (e.g. ${theme.colors
+        .slice(0, 3)
+        .map((c) => `bg-${c}`)
+        .join(', ')}).${fontLine} ` +
+      'Do NOT use color tokens outside this list (no bg-primary or bg-card unless listed above), do NOT hardcode hex/rgb values, and do not use inline style={{}}. ' +
+      'Structural utilities (flex, grid, p-*, rounded-*, text-sm, …) are all available.'
+    );
   }
   return "Use only existing Tailwind classes already present in the codebase. Prefer the host app's semantic theme tokens (bg-background, text-foreground, bg-primary, text-primary-foreground, bg-card, bg-muted, text-muted-foreground, border-border, etc.) over literal colors so the result inherits the host's theme — including light/dark mode. Do NOT hardcode hex/rgb colors. Do not use inline style={{}}.";
 }

@@ -36,7 +36,7 @@ import {
   readManifest,
   writeManifest,
 } from '../installer/copy.mjs';
-import { generateConfigJson, generateConfigTsx, rewriteTsconfigPaths } from '../installer/generate.mjs';
+import { generateConfigJson, generateConfigTsx, generateThemeMap, rewriteTsconfigPaths } from '../installer/generate.mjs';
 import { patchViteConfig } from '../installer/patch-vite.mjs';
 
 const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -114,13 +114,13 @@ async function init(args) {
   const dryRun = Boolean(args.dryRun);
 
   console.log('');
-  console.log(bold('  vite-playground init'));
+  console.log(bold('  design-playground-vite init'));
   console.log(`    host:    ${hostRoot}`);
   console.log(`    target:  ${pgRelDir}/`);
   if (dryRun) console.log(dim('    (dry run — nothing will be written)'));
 
   if (fs.existsSync(pgDir)) {
-    console.error(red(`\n  ${pgRelDir}/ already exists. Use \`vite-playground update\` to refresh it.`));
+    console.error(red(`\n  ${pgRelDir}/ already exists. Use \`npx design-playground-vite update\` to refresh it.`));
     process.exit(1);
   }
 
@@ -158,6 +158,10 @@ async function init(args) {
       generateConfigTsx({ cssEntry, router, deps }),
     );
     if (alias.detected) rewriteTsconfigPaths(pgDir, alias.playgroundPathsTarget);
+    const themeAliases = generateThemeMap(pgDir, hostRoot, componentRoots);
+    if (themeAliases > 0) {
+      console.log(`  ${green('+')} theme-map.css: aliased ${themeAliases} host theme token(s) for previews`);
+    }
     writeManifest(pgDir, buildManifest(TEMPLATE_DIR, files, installerVersion()));
   }
   console.log(`  ${green('+')} generated playground.config.tsx / playground.config.json / tsconfig paths`);
