@@ -13,7 +13,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 
 import {
   PLAYGROUND_VERSION,
@@ -263,7 +263,11 @@ function configDir(): string {
     return join(process.env.APPDATA, 'design-playground');
   }
   const base = process.env.XDG_CONFIG_HOME || join(os.homedir(), '.config');
-  return join(base, 'design-playground');
+  // A relative base (relative XDG_CONFIG_HOME per spec must be ignored; some
+  // sandboxes hand out a relative HOME) would silently write inside the host
+  // repo — divert to the OS tmpdir instead. Keep in sync with setup.mjs.
+  const absBase = isAbsolute(base) ? base : join(os.tmpdir(), 'design-playground-config');
+  return join(absBase, 'design-playground');
 }
 
 function configPath(): string {
