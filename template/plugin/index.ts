@@ -25,8 +25,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
+import { builtinModules, createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import type { Connect, Plugin, UserConfig, ViteDevServer } from 'vite';
+import type { Alias, Connect, Plugin, UserConfig, ViteDevServer } from 'vite';
 import { buildBundledDevHtml, buildEntryHtml, buildSetupRequiredHtml } from './html';
 import {
   HOST_SHIM_VIRTUAL_ID,
@@ -64,6 +65,89 @@ function nestedDepsInstalled(): boolean {
 /** Stable per-project id — port of the Next page.tsx logic (basename + sha1(cwd)). */
 function computeProjectId(root: string): string {
   return `${path.basename(root)}-${createHash('sha1').update(root).digest('hex').slice(0, 8)}`;
+}
+
+/** Virtual-module prefix that proxies a node builtin past a host alias shim
+ * (see builtinAliasOverrides). */
+const BUILTIN_PROXY_PREFIX = '\0playground-builtin:';
+
+/** Codegen an ESM proxy for a node builtin. The generated module re-binds the
+ * builtin at RUNTIME through process.getBuiltinModule, so no import of the
+ * builtin's name ever appears where a host alias could capture it. Only ever
+ * evaluated in node-side environments (the SSR module runner) — playground UI
+ * code never imports builtins. Named exports are enumerated here, plugin-side,
+ * from the real module. */
+function builtinProxySource(name: string): string {
+  const mod = createRequire(import.meta.url)(name) as Record<string, unknown>;
+  const keys = Object.keys(mod).filter(
+    (k) => /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(k) && k !== 'default',
+  );
+  return [
+    `const m = process.getBuiltinModule && process.getBuiltinModule(${JSON.stringify(name)});`,
+    `if (!m) throw new Error('[playground] Node >= 20.16 (process.getBuiltinModule) is required to load ${name} past a host alias shim.');`,
+    ...keys.map((k) => `export const ${k} = m[${JSON.stringify(k)}];`),
+    `export default m;`,
+  ].join('\n');
+}
+
+/**
+ * Hosts sometimes alias node builtins to browser shims for their client code
+ * (e.g. `path: './vite-stubs/path-stub.ts'`). Vite aliases apply to every
+ * environment, so those shims would also hijack the playground's ssr-loaded
+ * server modules, whose `path`/`fs`/… imports must stay native. For each host
+ * alias entry whose string `find` names a builtin, prepend a higher-priority
+ * entry (mergeAlias puts config-hook aliases first) that, when the IMPORTER is
+ * a playground module, resolves to a virtual proxy binding the real builtin
+ * (the dev plugin container drops `external` from alias results, so
+ * externalizing here is not an option), and replays the host's replacement for
+ * everything else — host behavior is unchanged. Regex finds that happen to
+ * match builtins are left alone.
+ */
+function builtinAliasOverrides(userConfig: UserConfig, pgDirPosix: string): Alias[] {
+  const raw = userConfig.resolve?.alias;
+  const hostEntries: { find: string | RegExp; replacement: string }[] = Array.isArray(raw)
+    ? raw
+    : raw
+      ? Object.entries(raw).map(([find, replacement]) => ({ find, replacement }))
+      : [];
+  const builtinIds = new Set(builtinModules.flatMap((m) => [m, `node:${m}`]));
+  const out: Alias[] = [];
+  for (const entry of hostEntries) {
+    const { find, replacement } = entry;
+    if (typeof find !== 'string' || !builtinIds.has(find) || typeof replacement !== 'string')
+      continue;
+    const customResolver = async function (
+      this: {
+        resolve: (
+          id: string,
+          importer: string | undefined,
+          opts: Record<string, unknown>,
+        ) => Promise<unknown>;
+      },
+      source: string,
+      importer: string | undefined,
+      options: Record<string, unknown>,
+    ) {
+      // `source` is the already-substituted id; our replacement is the
+      // identity, so it still names the builtin (possibly a subpath).
+      if (importer && toPosix(importer).startsWith(`${pgDirPosix}/`)) {
+        const id = source.startsWith('node:') ? source : `node:${source}`;
+        return { id: BUILTIN_PROXY_PREFIX + id };
+      }
+      // Replay the host's own mapping (same first-occurrence substitution and
+      // skipSelf the alias plugin, exactly like the stock behavior).
+      return this.resolve(source.replace(find, replacement), importer, {
+        skipSelf: true,
+        ...options,
+      });
+    };
+    out.push({
+      find,
+      replacement: find,
+      customResolver,
+    } as unknown as Alias);
+  }
+  return out;
 }
 
 /** PLAYGROUND=1 (any value except ''/'0'/'false') — this dev session was
@@ -163,6 +247,9 @@ export function playground(): Plugin[] {
           // Belt-and-braces against a duplicate React sneaking into the nested
           // install (peerDependencies normally keep it out — see setup.mjs).
           dedupe: ['react', 'react-dom'],
+          // Keep host browser-shim aliases for node builtins away from the
+          // playground's ssr-loaded server modules (see builtinAliasOverrides).
+          alias: builtinAliasOverrides(userConfig, toPosix(PG_DIR)),
         },
         server: {
           watch: {
@@ -207,6 +294,7 @@ export function playground(): Plugin[] {
     resolveId(id, importer) {
       if (id === TSR_VIRTUAL_ID || id === HOST_SHIM_VIRTUAL_ID || id === VARIANTS_VIRTUAL_ID)
         return id;
+      if (id.startsWith(BUILTIN_PROXY_PREFIX)) return id;
 
       // Salvage broken relative imports in agent-generated files: agents
       // sometimes copy a host component's relative imports verbatim, which
@@ -236,6 +324,8 @@ export function playground(): Plugin[] {
       if (id === TSR_VIRTUAL_ID) return tsrWrapSource();
       if (id === HOST_SHIM_VIRTUAL_ID) return hostShimSource();
       if (id === VARIANTS_VIRTUAL_ID) return variantsVirtualSource(pgRelPath);
+      if (id.startsWith(BUILTIN_PROXY_PREFIX))
+        return builtinProxySource(id.slice(BUILTIN_PROXY_PREFIX.length));
     },
 
     // Rewrite host-src imports of a configured swappable component so they bind
