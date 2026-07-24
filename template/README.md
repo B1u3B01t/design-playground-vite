@@ -36,6 +36,7 @@ npm run dev
 - **Routers** — pages render as live iframes at their real URL, so ANY router works for viewing. Route *discovery* is tiered: a TanStack Router adapter (file conventions + `routeTree.gen.ts`) ships today; a dev-only shim reports routes from the live router instance for other setups; `playground.config.json` accepts manual routes as the universal fallback.
 - **Layout** — the playground folder lives at the project root (`playground/`) or under `src/playground/`; generated file paths resolve to the actual location.
 - **Windows** — supported. CLI providers are spawned through a Windows-safe wrapper.
+- **`experimental.bundledDev` (Vite 8 full-bundle dev)** — bundled dev serves only pre-bundled HTML entries, no on-demand module URLs, so the playground cannot run under it. On such hosts, start playground sessions with `PLAYGROUND=1 <your dev command>` — the plugin lifts bundledDev for that session only. Without the variable the playground is dormant (no shim injection, no transforms; `/__playground` shows an explainer) and normal dev is untouched.
 
 ## What Gets Installed
 

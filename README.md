@@ -21,6 +21,11 @@ touched, and nothing ships in production builds (`apply: 'serve'`).
 - Node ≥ 20
 - At least one agent CLI on your PATH for the AI features: `claude`, `cursor`,
   or `codex`
+- Hosts running Vite's full-bundle dev mode (`experimental.bundledDev`, Vite 8):
+  start playground sessions with `PLAYGROUND=1 <your dev command>` — the plugin
+  lifts bundledDev for that session (bundled dev serves no on-demand module
+  URLs, which the playground needs). Without the variable the playground stays
+  dormant: normal dev is untouched and `/__playground` shows an explainer.
 
 ## Install
 

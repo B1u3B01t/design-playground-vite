@@ -26,8 +26,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import type { Connect, Plugin, ViteDevServer } from 'vite';
-import { buildEntryHtml, buildSetupRequiredHtml } from './html';
+import type { Connect, Plugin, UserConfig, ViteDevServer } from 'vite';
+import { buildBundledDevHtml, buildEntryHtml, buildSetupRequiredHtml } from './html';
 import {
   HOST_SHIM_VIRTUAL_ID,
   TSR_VIRTUAL_ID,
@@ -66,9 +66,25 @@ function computeProjectId(root: string): string {
   return `${path.basename(root)}-${createHash('sha1').update(root).digest('hex').slice(0, 8)}`;
 }
 
+/** PLAYGROUND=1 (any value except ''/'0'/'false') — this dev session was
+ * explicitly started for playground work. Only consulted on hosts that enable
+ * `experimental.bundledDev`, where the playground must choose between staying
+ * dormant and lifting bundledDev for the session. */
+function playgroundSessionRequested(): boolean {
+  const v = process.env.PLAYGROUND;
+  return v !== undefined && v !== '' && v !== '0' && v !== 'false';
+}
+
 export function playground(): Plugin[] {
   let pgRelPath = 'playground';
   let rootDir = process.cwd();
+  // True when the RESOLVED config runs Vite's full-bundle dev mode
+  // (experimental.bundledDev): only pre-bundled HTML entries are served, so
+  // the playground UI (and its /@id/ virtuals) can never load. The playground
+  // then goes fully dormant: /__playground serves an explainer, and no host
+  // HTML/code is touched. PLAYGROUND=1 instead lifts bundledDev for the
+  // session (see the config hook).
+  let bundledDevActive = false;
   // Swappable-component slots (playground/variants/slots.json), read through an
   // mtime cache so a slot created AT RUNTIME (point-and-pick) takes effect
   // without a dev-server restart. One statSync per transformed src module is
@@ -119,7 +135,19 @@ export function playground(): Plugin[] {
         }
       }
 
-      return {
+      // `bundledDev` is Vite ≥8 only — read/write it through casts so this
+      // module stays typecheck-clean on Vite 6/7 hosts.
+      const hostBundledDev = Boolean(
+        (userConfig.experimental as Record<string, unknown> | undefined)?.bundledDev,
+      );
+      if (hostBundledDev && !playgroundSessionRequested()) {
+        // Bundled-dev session without PLAYGROUND=1: contribute nothing, so the
+        // host's default entry scan and watcher are exactly as configured.
+        // configResolved logs the dormant warning; /__playground explains.
+        return;
+      }
+
+      const overrides: UserConfig = {
         optimizeDeps: {
           // Setting `entries` replaces Vite's default index.html scan — list it
           // explicitly alongside the playground entry so the scanner pre-bundles
@@ -146,6 +174,34 @@ export function playground(): Plugin[] {
           },
         },
       };
+      if (hostBundledDev) {
+        // PLAYGROUND=1 on a bundledDev host: lift full-bundle mode for this
+        // session (config-hook returns override the user config on merge).
+        (overrides as { experimental?: unknown }).experimental = { bundledDev: false };
+        console.log(
+          '[playground] PLAYGROUND session — experimental.bundledDev is off for this dev server.',
+        );
+      }
+      return overrides;
+    },
+
+    configResolved(config) {
+      // Authoritative check on the final config (a later plugin's config hook
+      // could have enabled bundledDev after ours ran).
+      bundledDevActive = Boolean(
+        (config.experimental as Record<string, unknown> | undefined)?.bundledDev,
+      );
+      if (bundledDevActive) {
+        config.logger.warn(
+          playgroundSessionRequested()
+            ? '[playground] PLAYGROUND=1 is set, but experimental.bundledDev is still enabled ' +
+                'in the resolved config (enabled by a plugin that runs after playground()?). ' +
+                'The playground is dormant — move playground() later in the plugin list.'
+            : '[playground] experimental.bundledDev is enabled — bundled dev serves no ' +
+                'on-demand module URLs, so the playground is dormant this session. ' +
+                'Restart with PLAYGROUND=1 to lift bundledDev and use /__playground.',
+        );
+      }
     },
 
     resolveId(id, importer) {
@@ -186,6 +242,7 @@ export function playground(): Plugin[] {
     // a variant-aware version (see plugin/variants.ts). No-op when no slots are
     // declared, or on non-src / node_modules modules. Files on disk unchanged.
     transform(code, id) {
+      if (bundledDevActive) return;
       const slots = getSlots();
       if (slots.length === 0) return;
       const idPosix = toPosix(id);
@@ -198,6 +255,8 @@ export function playground(): Plugin[] {
     transformIndexHtml: {
       order: 'post',
       handler(html, ctx) {
+        // Dormant under bundledDev — the /@id/ shim URL could never load.
+        if (bundledDevActive) return;
         // Inject the runtime-introspection shim into HOST pages only — the
         // playground UI entry (which also flows through this hook) is skipped.
         const url = ctx.originalUrl ?? ctx.path ?? '';
@@ -229,6 +288,12 @@ export function playground(): Plugin[] {
         if (url !== UI_BASE && !url.startsWith(`${UI_BASE}/`)) return next();
         if (req.method !== 'GET' && req.method !== 'HEAD') return next();
         try {
+          if (bundledDevActive) {
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'text/html');
+            res.end(buildBundledDevHtml());
+            return;
+          }
           if (!nestedDepsInstalled()) {
             res.statusCode = 200;
             res.setHeader('Content-Type', 'text/html');
@@ -255,6 +320,18 @@ export function playground(): Plugin[] {
       // automatically by Vite's module graph when its files change), so the
       // playground's server code is editable live like any other source file.
       server.middlewares.use(API_BASE, (req, res, next) => {
+        if (bundledDevActive) {
+          res.statusCode = 503;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(
+            JSON.stringify({
+              success: false,
+              error:
+                'Playground is dormant: experimental.bundledDev is enabled. Restart the dev server with PLAYGROUND=1.',
+            }),
+          );
+          return;
+        }
         void handleApi(server, pgRelPath, req, res).catch((err) => {
           if (res.headersSent) {
             res.end();
@@ -279,6 +356,7 @@ export function playground(): Plugin[] {
     apply: 'serve',
     enforce: 'post',
     transform(code, id) {
+      if (bundledDevActive) return;
       // Only meaningful on TanStack Router hosts; `auto` keeps the rewrite
       // armed and relies on the '@tanstack/react-router' predicate below.
       const routerKind = getRouterKind(PG_DIR);

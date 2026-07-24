@@ -46,6 +46,27 @@ export function buildEntryHtml(opts: EntryHtmlOptions): string {
 `;
 }
 
+/** Shown when the host dev server runs Vite's full-bundle dev mode
+ * (`experimental.bundledDev`): only pre-bundled HTML entries are served, so
+ * the playground's on-demand module URLs can never load. The plugin lifts
+ * bundledDev for sessions started with PLAYGROUND=1 (see plugin/index.ts). */
+export function buildBundledDevHtml(): string {
+  return `<!doctype html>
+<html lang="en">
+  <head><meta charset="UTF-8" /><title>Playground — bundledDev is enabled</title></head>
+  <body style="font-family: ui-sans-serif, system-ui; background:#0b0e14; color:#e8ebf1; display:grid; place-items:center; min-height:100vh; margin:0">
+    <div style="max-width:36rem; padding:2rem">
+      <h1 style="font-size:1.25rem; margin:0 0 0.75rem">Playground is dormant: experimental.bundledDev</h1>
+      <p style="opacity:.8; line-height:1.6">This dev server runs Vite's full-bundle dev mode (<code>experimental.bundledDev</code>), which serves only pre-bundled HTML entries. The playground needs on-demand module serving, so it stays dormant on this session.</p>
+      <p style="opacity:.8; line-height:1.6">Restart the dev server with <code>PLAYGROUND=1</code> — the playground plugin then disables bundledDev for that session only:</p>
+      <pre style="background:#161b26; padding:1rem; border-radius:8px; overflow:auto">PLAYGROUND=1 &lt;your dev command&gt;</pre>
+      <p style="opacity:.8">Dev runs without the variable keep bundledDev on and are untouched by the playground.</p>
+    </div>
+  </body>
+</html>
+`;
+}
+
 /** Friendly page shown when the nested install has not been run yet. */
 export function buildSetupRequiredHtml(pgRelPath: string): string {
   return `<!doctype html>
