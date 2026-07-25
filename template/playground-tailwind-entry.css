@@ -70,10 +70,15 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  /* shadcn-convention derived radii, but with a fallback base: hosts that
+     never define --radius (non-shadcn token schemes) would otherwise make
+     every calc() invalid and collapse rounded-* to 0 (sharp corners). The
+     0.5rem fallback reproduces Tailwind's default scale (sm 4px / md 6px /
+     lg 8px / xl 12px). */
+  --radius-sm: calc(var(--radius, 0.5rem) - 4px);
+  --radius-md: calc(var(--radius, 0.5rem) - 2px);
+  --radius-lg: var(--radius, 0.5rem);
+  --radius-xl: calc(var(--radius, 0.5rem) + 4px);
   /* Private chrome namespace — backs the chrome's pg- utilities; never
      inherited by `.app-theme` previews. */
   --color-pg-background: var(--pg-background);
