@@ -488,13 +488,20 @@ export function playground(): Plugin[] {
     apply: 'serve',
     enforce: 'pre',
     transform(code, id) {
-      const file = id.split('?')[0] ?? id;
-      if (toPosix(file) !== `${toPosix(PG_DIR)}/playground-tailwind-entry.css`) return;
+      const file = toPosix(id.split('?')[0] ?? id);
+      // Both Tailwind units need the bridge: the playground document's entry
+      // AND the variants entry that ships into host pages (plugin/variants.ts).
+      const isPlaygroundEntry = file === `${toPosix(PG_DIR)}/playground-tailwind-entry.css`;
+      const isVariantsEntry = file === `${toPosix(PG_DIR)}/variants-tailwind-entry.css`;
+      if (!isPlaygroundEntry && !isVariantsEntry) return;
       const tokens = collectHostThemeTokens(rootDir, PG_DIR);
       if (!tokens) return;
       // The entry already uses @theme after other statements, so appending is
       // safe — unlike @source, late @theme blocks are honored by Tailwind.
-      return { code: code + hostThemeBlock(tokens), map: null };
+      // The variants entry loads into the HOST document, where emitting
+      // same-named :root vars would cycle the host's own tokens — reference
+      // mode keeps that sheet emission-free (see hostThemeBlock).
+      return { code: code + hostThemeBlock(tokens, { reference: isVariantsEntry }), map: null };
     },
   };
 

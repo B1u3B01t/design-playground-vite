@@ -12,6 +12,7 @@
  *     --border: var(--color-border-primary);
  *   }
  *
- * This file is imported only by the playground UI document; host pages render
- * in iframes with their own stylesheets and are never affected.
+ * Loaded by the playground UI document and (via variants-tailwind-entry.css)
+ * by host pages during variant previews. It only ever ADDS shadcn-convention
+ * aliases on :root, so the host's own styling is unaffected either way.
  */

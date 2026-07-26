@@ -91,11 +91,24 @@ export function collectHostThemeTokens(hostRoot: string, pgDir: string): HostThe
  * Each token references the LIVE runtime variable (set on :root by the host's
  * stylesheet, which the playground document loads via `hostCss`) with the
  * scanned source value as fallback. `inline` keeps the emitted utilities as
- * direct var() references and emits no duplicate :root declarations.
+ * direct var() references.
+ *
+ * `reference` (pass `{ reference: true }`) additionally suppresses the block's
+ * own :root emissions. REQUIRED for any sheet loaded into the HOST document
+ * (variants-tailwind-entry.css): these mappings are self-named
+ * (`--color-x: var(--color-x, …)`), and emitted into the host realm they win
+ * the cascade over the host's own declaration — turning the token into a
+ * self-reference cycle that invalidates it app-wide. In the playground's own
+ * document the host css loads AFTER this sheet, so the host's real values win
+ * there and emission is harmless.
  */
-export function hostThemeBlock(tokens: HostThemeTokens): string {
+export function hostThemeBlock(
+  tokens: HostThemeTokens,
+  opts: { reference?: boolean } = {},
+): string {
   const lines = Object.entries(tokens.declarations).map(
     ([prop, value]) => `  ${prop}: var(${prop}, ${value});`,
   );
-  return `\n/* Host theme bridge (injected in-memory by the playground plugin — never on disk).\n   Teaches this Tailwind unit the host's @theme tokens so agent-generated\n   playground files can use host utilities like bg-<token>. */\n@theme inline {\n${lines.join('\n')}\n}\n`;
+  const attrs = opts.reference ? 'inline reference' : 'inline';
+  return `\n/* Host theme bridge (injected in-memory by the playground plugin — never on disk).\n   Teaches this Tailwind unit the host's @theme tokens so agent-generated\n   playground files can use host utilities like bg-<token>. */\n@theme ${attrs} {\n${lines.join('\n')}\n}\n`;
 }

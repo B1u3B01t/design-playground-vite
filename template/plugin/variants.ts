@@ -69,7 +69,12 @@ export function readVariantSlots(pgDir: string): VariantSlot[] {
 export function variantsVirtualSource(pgRelPath = 'playground'): string {
   const base = `/${pgRelPath.replace(/^\/+|\/+$/g, '')}/variants/`;
   const baseRegex = base.replace(/[.*+?^${}()|[\]\\]/g, '\\\\$&');
+  // Variant components execute in the HOST document, whose Tailwind never
+  // scans the (gitignored) playground dir — this companion sheet compiles
+  // their utilities and travels with the module that mounts them.
+  const entryCss = base.replace(/variants\/$/, 'variants-tailwind-entry.css');
   return `
+import ${JSON.stringify(entryCss)};
 const VARIANTS_BASE = ${JSON.stringify(base)};
 const modules = import.meta.glob(${JSON.stringify(`${base}**/*.tsx`)}, { eager: true });
 

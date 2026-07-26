@@ -1,0 +1,80 @@
+/*
+ * Variants Tailwind entry — compiled into the HOST document, not the
+ * playground UI.
+ *
+ * Whole-page/section variants (`variants/<slot>/*.tsx`) execute inside the
+ * host app's own document (the canvas iframes the real route with
+ * `?__pg_variant_<slot>=…`), where neither playground-tailwind-entry.css nor
+ * the host's Tailwind covers them: the host's automatic source detection
+ * respects .gitignore and this directory is gitignored. This sheet closes the
+ * gap — it is imported by the `virtual:playground/variants` module (see
+ * plugin/variants.ts), so it loads exactly where variant components render.
+ * Dev-only by construction: the plugin is `apply: 'serve'`.
+ *
+ * Two rules keep it safe to inject into a live host app:
+ *  - No preflight import — never reset the host's base styles.
+ *  - `theme(inline)` on the default theme: utilities inline literal values
+ *    instead of emitting :root theme variables, so the sheet cannot override
+ *    host tokens that share default names (--font-sans, --spacing, …).
+ *
+ * Color/font/radius tokens stay LIVE via the `@theme inline` var() mappings
+ * below (same convention as playground-tailwind-entry.css), and the plugin's
+ * host-theme bridge appends the host's own scanned `@theme` declarations here
+ * in-memory, so utilities like bg-<host-token> resolve against the document's
+ * real :root values.
+ */
+@import "./theme-map.css";
+@import "tailwindcss/theme.css" layer(theme) theme(inline);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+
+@source "./variants/**/*.tsx";
+
+/* stylelint-disable at-rule-no-unknown, csstools/use-nesting */
+/* `reference`: generate utilities from these tokens but emit NO :root
+   declarations. Same-name mappings like `--color-x: var(--color-x, fallback)`
+   are only safe unemitted — emitted into the host document they'd win the
+   cascade over the host's own token and turn it into a self-reference cycle,
+   invalidating it app-wide. */
+@theme inline reference {
+  --color-background: var(--background, var(--surface, #ffffff));
+  --color-foreground: var(--foreground, var(--fg, #0a0a0a));
+  --font-sans: var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+  --font-mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  /* shadcn-convention derived radii with a fallback base — same rationale as
+     playground-tailwind-entry.css: an unset --radius would make the calc()
+     invalid and collapse rounded-* to 0. */
+  --radius-sm: calc(var(--radius, 0.5rem) - 4px);
+  --radius-md: calc(var(--radius, 0.5rem) - 2px);
+  --radius-lg: var(--radius, 0.5rem);
+  --radius-xl: calc(var(--radius, 0.5rem) + 4px);
+}
+/* stylelint-enable at-rule-no-unknown, csstools/use-nesting */
