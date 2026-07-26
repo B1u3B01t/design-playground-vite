@@ -20,12 +20,17 @@ function readHostTheme(): { colors: string[]; fonts: string[] } | null {
   return { colors: t.colors, fonts: Array.isArray(t.fonts) ? t.fonts : [] };
 }
 
-/** Returns the styling constraint instruction for a given mode */
-export function getStylingConstraint(mode: StylingMode): string {
+/** Returns the styling constraint instruction for a given mode.
+ * `themeOverride` lets SERVER-side prompt builders (which never see the
+ * browser-injected global) pass tokens scanned via plugin/host-theme.ts. */
+export function getStylingConstraint(
+  mode: StylingMode,
+  themeOverride?: { colors: string[]; fonts: string[] } | null,
+): string {
   if (mode === 'inline-css') {
     return 'You may use inline style={{}} for any CSS property. Do NOT use Tailwind utility classes for visual styling. Use inline styles for maximum creative expressiveness.';
   }
-  const theme = readHostTheme();
+  const theme = (themeOverride?.colors.length ? themeOverride : null) ?? readHostTheme();
   if (theme) {
     const fontLine =
       theme.fonts.length > 0
@@ -42,6 +47,17 @@ export function getStylingConstraint(mode: StylingMode): string {
     );
   }
   return "Use only existing Tailwind classes already present in the codebase. Prefer the host app's semantic theme tokens (bg-background, text-foreground, bg-primary, text-primary-foreground, bg-card, bg-muted, text-muted-foreground, border-border, etc.) over literal colors so the result inherits the host's theme — including light/dark mode. Do NOT hardcode hex/rgb colors. Do not use inline style={{}}.";
+}
+
+/** Design-system reuse nudge, shared by iteration + variant prompt builders.
+ * Agents that rebuild every atom from raw HTML produce sharp-cornered,
+ * off-brand output even with perfect token discipline — steering them to the
+ * host's own leaf components fixes shape/depth language for free. */
+export function getComponentReuseNudge(): string {
+  return (
+    "REUSE THE APP'S OWN COMPONENTS for the small parts: import the same design-system atoms the original component imports (buttons, badges, avatars, spinners, toasts, inputs) instead of hand-rolling them with raw HTML — reinvent the LAYOUT, not the atoms. " +
+    'Where you do write raw containers, mirror the shape language of the original (its border-radius scale, border style, and shadow depth) so your output reads as the same product.'
+  );
 }
 
 /** Returns the quality checklist line item for styling */

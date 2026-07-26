@@ -13,7 +13,7 @@
 // divergent regions as per-case fragments while sharing the common scaffold.
 // ---------------------------------------------------------------------------
 
-import { PROPS_CONSTRAINT } from './shared-sections';
+import { PROPS_CONSTRAINT, getComponentReuseNudge } from './shared-sections';
 
 export interface BuildReactIterationTemplateParams {
   /** true → derive from an existing iteration; false → derive from the base source. */
@@ -48,6 +48,7 @@ if iterationCount > 1 then:
   CREATIVE LAYOUT & THEME FREEDOM
   - Explore bold, unconventional layouts: asymmetric grids, overlapping elements, unusual spacing, and creative alignments.
   - {{stylingConstraint}}
+  - ${getComponentReuseNudge()}
   - Each iteration must be structurally and/or visually distinct from the original and from other iterations.
 
 {{qualityChecklist}}
@@ -86,6 +87,7 @@ IMPORTANT
 CONSTRAINTS
 - Keep props interface identical
 - {{stylingConstraint}}
+- ${getComponentReuseNudge()}
 - Include metadata comment in each file (with correct @iteration number AND @sourceIteration)
 - Make each iteration meaningfully different from the base and from each other`;
 

@@ -21,6 +21,8 @@ import {
   parseProvenanceHeader,
   stripProvenanceHeader,
 } from '../lib/variant-provenance';
+import { getStylingConstraint, getComponentReuseNudge } from '../prompts/shared-sections';
+import { collectHostThemeTokens } from '../plugin/host-theme';
 
 /**
  * Section-variant generation for the playground's "spawn variant nodes" flow.
@@ -217,6 +219,7 @@ function buildVariantPrompt(
   variantsRelDir: string,
   count: number,
   userPrompt: string,
+  existingIds: string[],
 ): string {
   const moduleRef = slot.module ?? `@/${slot.moduleSuffix}`;
   // Known ⇒ embed it so the agent needn't read the (large) source to preserve
@@ -230,6 +233,11 @@ function buildVariantPrompt(
     ? `DATA CONTRACT (what the props carry — build your layout from this):\n${slot.dataHint}`
     : `Open "${moduleRef}" and read ${slot.export}'s Props type + the data it renders, so your reimplementation consumes the same props.`;
   const paneWidth = slot.rootWidth && slot.rootWidth > 100 ? Math.round(slot.rootWidth) : 750;
+  // Server-side prompt build: the browser-injected __PG_HOST_THEME__ global is
+  // absent here, so scan the host theme directly — the constraint then names
+  // the host's REAL tokens instead of the generic shadcn vocabulary.
+  const hostTheme = collectHostThemeTokens(process.cwd(), path.dirname(VARIANTS_DIR));
+  const headerText = slot.label ?? slot.export;
 
   return [
     `TASK: create EXACTLY ${count} new React file(s) NOW under "${variantsRelDir}/".`,
@@ -258,8 +266,8 @@ function buildVariantPrompt(
     `export default function <PascalName>({ snapshot, onToggleShortlist }: Props) {`,
     `  const results = snapshot?.results ?? [];`,
     `  return (`,
-    `    <div className="@container ${exampleClass} bg-card">`,
-    `      <header className="border-b px-5 py-4 text-sm font-semibold text-foreground">Discover creators</header>`,
+    `    <div className="@container ${exampleClass} bg-background">`,
+    `      <header className="border-b px-5 py-4 text-sm font-semibold text-foreground">${headerText}</header>`,
     `      <div className="min-h-0 flex-1 overflow-y-auto p-4">`,
     `        {/* YOUR distinct layout of \`results\` — e.g. grid-cols-1 @md:grid-cols-2 @xl:grid-cols-3 */}`,
     `      </div>`,
@@ -273,21 +281,26 @@ function buildVariantPrompt(
     `  from the window width and cram 4 columns into ${paneWidth}px. NEVER use them.`,
     `- Use CONTAINER variants instead: keep "@container" on the root (as in the template) and`,
     `  write @sm:/@md:/@lg:/@xl: for responsive styling — they react to the pane, not the window.`,
-    `  This codebase already does this (see src/sections/forecast/components/forecast-creator-card.tsx).`,
     `- Design for ${paneWidth}px first; container variants handle wider/narrower panes.`,
     ``,
     `LAYOUT CONTRACT (do not break it):`,
     `- ${rootClassLine}`,
     `- The root fills a flex/grid cell; keep h-full / min-h-0 / min-w-0 / w-full so it shrinks`,
     `  and scrolls. Put the scrolling list in an inner "min-h-0 flex-1 overflow-y-auto" region.`,
-    `- Use the app's semantic tokens so it looks native: bg-card, bg-background, text-foreground,`,
-    `  text-muted-foreground, border, bg-muted, bg-primary/text-primary, bg-accent. Avoid`,
-    `  hardcoded hex colors.`,
+    `- ${getStylingConstraint('tailwind', hostTheme)}`,
+    `- ${getComponentReuseNudge()}`,
     ``,
     `RULES:`,
     `- Create the files now — do not just describe them.`,
     `- Each file MUST render a visibly different STRUCTURE from the others and from the stock`,
     `  vertical row list (e.g. #1 card grid, #2 dense ranked table, #3 gallery/kanban).`,
+    ...(existingIds.length > 0
+      ? [
+          `- ALREADY BUILT for this slot (previous runs): ${existingIds.join(', ')}.`,
+          `  Every new file must ALSO differ structurally from ALL of these — do not recreate`,
+          `  their archetypes under new names; explore layouts this slot has not tried yet.`,
+        ]
+      : []),
     `- Handle empty results gracefully; guard optional fields (many creators lack avatars).`,
     `- Unique descriptive kebab-case filenames; unique PascalCase component names.`,
     `- Write ONLY new .tsx files under "${variantsRelDir}/". Modify NO other file, no routes,`,
@@ -548,7 +561,8 @@ async function executeGenerateRun(
     }
     prompt = buildRefinePrompt(slot, variantsRelDir, count, userPrompt, run.baseVariantId, baseSource);
   } else {
-    prompt = buildVariantPrompt(slot, variantsRelDir, count, userPrompt);
+    const existingIds = [...readVariantFiles(slotDir)].map((f) => f.replace(/\.tsx$/, '')).sort();
+    prompt = buildVariantPrompt(slot, variantsRelDir, count, userPrompt, existingIds);
   }
   const log = (text: string) => {
     const live = getRun(runId);
